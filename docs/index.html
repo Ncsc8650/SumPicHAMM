@@ -12,15 +12,22 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <!-- Mobile In-App Browser Escape Banner (shown only inside LINE / FB / IG WebView) -->
-  <div class="inapp-banner hidden" id="inappBanner">
-    <div>
-      <strong>เปิดด้วยเบราว์เซอร์มือถือ (Chrome / Safari)</strong>
-      <span>แอปแชทอาจบล็อกการเลือกหลายรูปหรือบันทึกไฟล์ แนะนำให้เปิดในเบราว์เซอร์หลัก</span>
-    </div>
-    <div class="inapp-actions">
-      <button class="btn btn-accent-sm" id="openExtBrowserBtn" type="button">เปิดในเบราว์เซอร์</button>
-      <button class="btn" id="copyUrlBtn" type="button">คัดลอกลิงก์</button>
+  <!-- Mobile In-App Browser Gate (forces opening in mobile's default browser when opened inside FB / LINE / IG / TikTok / WebView) -->
+  <div class="inapp-gate hidden" id="inappGate">
+    <div class="inapp-card">
+      <div class="brand-badge" style="margin:0 auto 12px; width:54px; height:54px; font-size:20px;">16:9</div>
+      <h2 id="inappTitle">กรุณาเปิดในเบราว์เซอร์เริ่มต้นของมือถือ</h2>
+      <p id="inappDesc">
+        ตรวจพบว่าคุณเปิดลิงก์ผ่านเบราว์เซอร์ภายในแอป (<strong id="inappName">App</strong>)
+        เพื่อความปลอดภัยและให้เลือกภาพจำนวนมาก + ดาวน์โหลดไฟล์ได้สมบูรณ์ ระบบแนะนำให้เปิดผ่านเบราว์เซอร์หลักของเครื่องเท่านั้น (Chrome / Safari / Default Browser)
+      </p>
+      <div class="inapp-btn-stack">
+        <button class="btn btn-primary" id="openExtBrowserBtn" type="button">เปิดในเบราว์เซอร์เริ่มต้นของมือถือ</button>
+        <button class="btn" id="copyUrlBtn" type="button">คัดลอกลิงก์ (https://ncsc8650.github.io/SumPicHAMM/)</button>
+      </div>
+      <div class="inapp-tip">
+        หากปุ่มไม่เด้งอัตโนมัติ: แตะไอคอน <strong>⋮</strong> หรือ <strong>⋯</strong> ที่มุมบนขวา แล้วเลือก <strong>"เปิดในเบราว์เซอร์" / "Open in Browser"</strong>
+      </div>
     </div>
   </div>
 

@@ -37,43 +37,84 @@ function isMobileDevice() {
   return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
 }
 
+function isIOSDevice() {
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+}
+
+function isAndroidDevice() {
+  return /Android/i.test(navigator.userAgent || "");
+}
+
 function detectInAppBrowser() {
   const ua = navigator.userAgent || "";
   if (/Line\//i.test(ua)) return "LINE";
-  if (/FBAN|FBAV|Messenger/i.test(ua)) return "Facebook";
+  if (/FBAN|FBAV|FB_IAB|FBIOS|Messenger/i.test(ua)) return "Facebook / Messenger";
   if (/Instagram/i.test(ua)) return "Instagram";
-  if (/BytedanceWebview|TikTok/i.test(ua)) return "TikTok";
+  if (/BytedanceWebview|TikTok|musical_ly/i.test(ua)) return "TikTok";
+  if (/MicroMessenger/i.test(ua)) return "WeChat";
+  if (/Zalo/i.test(ua)) return "Zalo";
+  if (/Twitter|TwitterAndroid/i.test(ua)) return "X (Twitter)";
+  if (/; wv\)/i.test(ua)) return "In-App WebView";
   return null;
+}
+
+function buildDefaultBrowserUrl() {
+  const cleanUrl = new URL(window.location.href);
+  cleanUrl.searchParams.delete("openExternalBrowser");
+  const raw = cleanUrl.toString();
+  if (isAndroidDevice()) {
+    const stripped = raw.replace(/^https?:\/\//i, "");
+    // Generic VIEW+BROWSABLE intent opens the phone's system Default Browser (not hardcoded to one app)
+    return `intent://${stripped}#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end`;
+  }
+  if (isIOSDevice()) {
+    return raw.replace(/^https:\/\//i, "x-safari-https://");
+  }
+  return raw;
 }
 
 function handleMobileEnvironment() {
   const inApp = detectInAppBrowser();
   const url = new URL(window.location.href);
 
-  // LINE official external browser force parameter
+  // 1. LINE official external browser parameter
   if (inApp === "LINE" && !url.searchParams.has("openExternalBrowser")) {
     url.searchParams.set("openExternalBrowser", "1");
     window.location.replace(url.toString());
     return;
   }
 
-  if (inApp) {
-    $("inappBanner").classList.remove("hidden");
-    $("openExtBrowserBtn").addEventListener("click", () => {
-      const target = new URL(window.location.href);
-      target.searchParams.set("openExternalBrowser", "1");
-      if (/Android/i.test(navigator.userAgent || "")) {
-        const clean = target.toString().replace(/^https?:\/\//, "");
-        window.location.href = `intent://${clean}#Intent;scheme=https;package=com.android.chrome;end`;
-      } else {
-        window.open(target.toString(), "_blank");
-      }
-    });
-    $("copyUrlBtn").addEventListener("click", async () => {
+  // 2. Enforce opening in mobile's default browser when opened from Facebook / IG / TikTok / other in-app WebViews
+  if (inApp && isMobileDevice()) {
+    $("inappName").textContent = inApp;
+    $("inappGate").classList.remove("hidden");
+
+    const extTarget = buildDefaultBrowserUrl();
+    // Auto-attempt default browser launch once per session on Android WebViews
+    if (isAndroidDevice()) {
       try {
-        await navigator.clipboard.writeText(window.location.origin + window.location.pathname);
-        $("copyUrlBtn").textContent = "คัดลอกแล้ว ✓";
+        if (!sessionStorage.getItem("sumpic_ext_tried")) {
+          sessionStorage.setItem("sumpic_ext_tried", "1");
+          window.location.href = extTarget;
+        }
       } catch (_) {}
+    }
+
+    $("openExtBrowserBtn").addEventListener("click", () => {
+      window.location.href = extTarget;
+      setTimeout(() => {
+        window.open(window.location.origin + window.location.pathname, "_blank");
+      }, 400);
+    });
+
+    $("copyUrlBtn").addEventListener("click", async () => {
+      const shareUrl = window.location.origin + window.location.pathname;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        $("copyUrlBtn").textContent = "คัดลอกลิงก์แล้ว ✓ นำไปวางในเบราว์เซอร์ได้เลย";
+      } catch (_) {
+        prompt("คัดลอกลิงก์นี้ไปเปิดในเบราว์เซอร์มือถือ:", shareUrl);
+      }
     });
   }
 
@@ -84,7 +125,6 @@ function handleMobileEnvironment() {
     $("tabFolder").classList.add("hidden");
     $("outputDirRow").classList.add("hidden");
     $("mobileSaveBadge").classList.remove("hidden");
-    // Default JPG on mobile so 500-1000+ photos never blow mobile browser RAM
     if (isMobileDevice()) {
       $("outputFormat").value = "jpg";
     }
