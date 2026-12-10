@@ -12,6 +12,7 @@ const CURATED_PASTELS = [
   [237, 231, 246], [241, 248, 233], [255, 235, 238], [232, 234, 246],
 ];
 
+let sourceMode = "folder";
 let selectedFiles = [];
 let outputDirHandle = null;
 let cancelRequested = false;
@@ -25,32 +26,31 @@ function updateBrowserTelemetry() {
   const lagMs = Math.max(0, now - lastTick - 1000);
   lastTick = now;
 
-  const lagPct = Math.min(100, (lagMs / 500) * 100);
+  const lagPct = Math.min(100, Math.max(4, (lagMs / 400) * 100));
   const cores = navigator.hardwareConcurrency || "-";
-  $("cpuPct").textContent = lagMs < 120 ? "ลื่นปกติ" : lagMs < 350 ? "ทำงานหนัก" : "หน่วงสูง";
-  $("cpuSub").textContent = `${cores} Logical Cores | Lag ${Math.round(lagMs)} ms`;
-  setMiniBar("cpuBar", Math.max(8, lagPct), lagMs > 350 ? "heavy" : lagMs > 120 ? "medium" : "normal");
+  $("cpuPct").textContent = `${lagPct.toFixed(1)}%`;
+  $("cpuSub").textContent = `${cores} Cores | Lag ${Math.round(lagMs)} ms`;
+  setMiniBar("cpuBar", lagPct, lagMs > 300 ? "heavy" : lagMs > 120 ? "medium" : "normal");
 
   if (performance.memory) {
     const usedMb = performance.memory.usedJSHeapSize / (1024 * 1024);
     const limitMb = performance.memory.jsHeapSizeLimit / (1024 * 1024);
     const pct = (usedMb / limitMb) * 100;
     $("ramPct").textContent = `${pct.toFixed(1)}%`;
-    $("ramSub").textContent = `${usedMb.toFixed(0)} / ${limitMb.toFixed(0)} MB Heap`;
+    $("ramSub").textContent = `${(usedMb / 1024).toFixed(2)} / ${(limitMb / 1024).toFixed(2)} GB (Heap)`;
     setMiniBar("ramBar", pct, pct > 80 ? "heavy" : pct > 60 ? "medium" : "normal");
   } else {
-    $("ramPct").textContent = "N/A";
-    $("ramSub").textContent = "จำกัดสิทธิ์โดยเบราว์เซอร์";
+    $("ramPct").textContent = "-";
+    $("ramSub").textContent = "Browser Memory";
   }
 
   if (navigator.storage && navigator.storage.estimate) {
     navigator.storage.estimate().then((est) => {
       if (est.quota) {
-        const usedGb = (est.usage || 0) / (1024 ** 3);
-        const quotaGb = est.quota / (1024 ** 3);
+        const freeGb = Math.max(0, (est.quota - (est.usage || 0)) / (1024 ** 3));
         const pct = Math.min(100, ((est.usage || 0) / est.quota) * 100);
         $("diskPct").textContent = `${pct.toFixed(1)}%`;
-        $("diskSub").textContent = `ใช้ ${usedGb.toFixed(2)} / ${quotaGb.toFixed(1)} GB`;
+        $("diskSub").textContent = `ว่าง ${freeGb.toFixed(1)} GB (Browser Quota)`;
         setMiniBar("diskBar", Math.max(4, pct), pct > 85 ? "heavy" : "normal");
       }
     }).catch(() => {});
@@ -73,18 +73,64 @@ function formatDuration(sec) {
 }
 
 // ---- File & Directory Handling ----
-function addInputFiles(fileList) {
+function switchSourceTab(mode) {
+  sourceMode = mode;
+  $("tabFolder").classList.toggle("active", mode === "folder");
+  $("tabDrop").classList.toggle("active", mode === "drop");
+  $("panelFolder").classList.toggle("hidden", mode !== "folder");
+  $("panelDrop").classList.toggle("hidden", mode !== "drop");
+}
+
+function addInputFiles(fileList, folderName = "") {
   const incoming = Array.from(fileList).filter((f) => {
     const low = f.name.toLowerCase();
     return VALID_EXT.some((ext) => low.endsWith(ext));
   });
   selectedFiles = selectedFiles.concat(incoming);
-  $("sourceCountText").textContent = `${selectedFiles.length.toLocaleString()} รูป`;
+  if (folderName) {
+    $("sourceDirDisplay").value = `โฟลเดอร์: ${folderName}`;
+  }
+  $("sourceCountText").textContent = `พบภาพทั้งหมด ${selectedFiles.length.toLocaleString()} รูป`;
+  $("dropStatusText").textContent = `พร้อมรวมภาพทั้งหมด ${selectedFiles.length.toLocaleString()} รูป`;
 }
 
 function clearFiles() {
   selectedFiles = [];
-  $("sourceCountText").textContent = "0 รูป";
+  $("sourceDirDisplay").value = "";
+  $("sourceCountText").textContent = "ยังไม่ได้เลือกโฟลเดอร์";
+  $("dropStatusText").textContent = "ยังไม่มีภาพที่ลากวาง";
+}
+
+async function readDirectoryRecursively(dirHandle, includeSubfolders, outFiles) {
+  for await (const entry of dirHandle.values()) {
+    if (entry.kind === "file") {
+      const low = entry.name.toLowerCase();
+      if (VALID_EXT.some((ext) => low.endsWith(ext))) {
+        outFiles.push(await entry.getFile());
+      }
+    } else if (entry.kind === "directory" && includeSubfolders) {
+      await readDirectoryRecursively(entry, true, outFiles);
+    }
+  }
+}
+
+async function pickSourceFolder() {
+  if (window.showDirectoryPicker) {
+    try {
+      const handle = await window.showDirectoryPicker({ mode: "read" });
+      $("sourceCountText").textContent = "กำลังสแกนโฟลเดอร์...";
+      const found = [];
+      await readDirectoryRecursively(handle, $("includeSubfolders").checked, found);
+      selectedFiles = found;
+      $("sourceDirDisplay").value = `โฟลเดอร์: ${handle.name}`;
+      $("sourceCountText").textContent = `พบภาพทั้งหมด ${selectedFiles.length.toLocaleString()} รูป`;
+      $("dropStatusText").textContent = `พร้อมรวมภาพทั้งหมด ${selectedFiles.length.toLocaleString()} รูป`;
+      return;
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+    }
+  }
+  $("folderInput").click();
 }
 
 async function pickOutputDirectory() {
@@ -95,7 +141,6 @@ async function pickOutputDirectory() {
   try {
     outputDirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
     $("outputDirDisplay").value = `โฟลเดอร์: ${outputDirHandle.name}`;
-    $("saveModeText").textContent = `บันทึกลงโฟลเดอร์ "${outputDirHandle.name}" โดยตรง`;
   } catch (_) {
     // user cancelled
   }
@@ -429,6 +474,8 @@ async function startJob() {
   const bgStyle = $("bgStyle").value;
   const fitMode = $("fitMode").value;
   const fmt = $("outputFormat").value;
+  const qualityMode = $("qualityMode")?.value || "high";
+  const useSharpen = $("optSharpen")?.checked ?? true;
   const addBorder = $("optBorder").checked;
   const addShadow = $("optShadow").checked;
 
@@ -530,8 +577,10 @@ async function startJob() {
           roundedRectPath(ctx, cardX + borderPx, cardY + borderPx, drawW, drawH, innerRad);
           ctx.clip();
           ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = "high";
+          ctx.imageSmoothingQuality = qualityMode === "medium" ? "medium" : "high";
+          ctx.filter = useSharpen ? "contrast(1.03) saturate(1.02)" : "none";
           ctx.drawImage(bmp, sx, sy, sw, sh, cardX + borderPx, cardY + borderPx, drawW, drawH);
+          ctx.filter = "none";
           ctx.restore();
         }
 
@@ -611,14 +660,25 @@ document.addEventListener("DOMContentLoaded", () => {
   updateBrowserTelemetry();
   setInterval(updateBrowserTelemetry, 1000);
 
+  $("tabFolder").addEventListener("click", () => switchSourceTab("folder"));
+  $("tabDrop").addEventListener("click", () => switchSourceTab("drop"));
+
   const dz = $("dropZone");
   dz.addEventListener("click", () => $("fileInput").click());
-  $("pickFilesBtn").addEventListener("click", () => $("fileInput").click());
-  $("pickFolderBtn").addEventListener("click", () => $("folderInput").click());
-  $("clearFilesBtn").addEventListener("click", clearFiles);
+  $("pickFolderBtn").addEventListener("click", pickSourceFolder);
+  $("clearFolderBtn").addEventListener("click", clearFiles);
+  $("clearDropBtn").addEventListener("click", clearFiles);
 
-  $("fileInput").addEventListener("change", (e) => { if (e.target.files?.length) addInputFiles(e.target.files); });
-  $("folderInput").addEventListener("change", (e) => { if (e.target.files?.length) addInputFiles(e.target.files); });
+  $("fileInput").addEventListener("change", (e) => {
+    if (e.target.files?.length) addInputFiles(e.target.files);
+  });
+  $("folderInput").addEventListener("change", (e) => {
+    if (e.target.files?.length) {
+      const firstRel = e.target.files[0]?.webkitRelativePath || "";
+      const folderName = firstRel.split("/")[0] || "Selected Folder";
+      addInputFiles(e.target.files, folderName);
+    }
+  });
 
   dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
   dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));

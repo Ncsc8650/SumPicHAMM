@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SumPic Studio Web — สุ่มรวมภาพ 16:9 พื้นหลังพาสเทล</title>
+  <title>SumPic Studio — สุ่มรวมภาพ 16:9 พื้นหลังพาสเทล</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -11,26 +11,26 @@
     <div class="brand">
       <div class="brand-badge">16:9</div>
       <div>
-        <h1>SumPic Studio (Web)</h1>
-        <p>สุ่มรวมภาพจำนวนมากลงกรอบ 16:9 พื้นหลังพาสเทลแบบอิสระ ทำงานบนเบราว์เซอร์ 100%</p>
+        <h1>SumPic Studio</h1>
+        <p>สุ่มรวมภาพจำนวนมากลงกรอบ 16:9 พื้นหลังพาสเทลอัตโนมัติ</p>
       </div>
     </div>
 
     <div class="telemetry-strip">
       <div class="metric-pill">
-        <div class="metric-head"><span>Browser CPU / Loop</span><strong id="cpuPct">ปกติ</strong></div>
+        <div class="metric-head"><span>CPU</span><strong id="cpuPct">-</strong></div>
         <div class="mini-bar"><div class="mini-fill" id="cpuBar"></div></div>
         <div class="metric-sub" id="cpuSub">-</div>
       </div>
 
       <div class="metric-pill">
-        <div class="metric-head"><span>Browser RAM (Heap)</span><strong id="ramPct">-</strong></div>
+        <div class="metric-head"><span>RAM</span><strong id="ramPct">-</strong></div>
         <div class="mini-bar"><div class="mini-fill" id="ramBar"></div></div>
         <div class="metric-sub" id="ramSub">-</div>
       </div>
 
       <div class="metric-pill">
-        <div class="metric-head"><span>Storage Quota</span><strong id="diskPct">-</strong></div>
+        <div class="metric-head"><span>HDD / SSD</span><strong id="diskPct">-</strong></div>
         <div class="mini-bar"><div class="mini-fill" id="diskBar"></div></div>
         <div class="metric-sub" id="diskSub">-</div>
       </div>
@@ -43,28 +43,49 @@
   </header>
 
   <main class="layout">
+    <!-- Left Column: Controls -->
     <section>
       <div class="card">
-        <h2 class="card-title">1. ภาพต้นทาง (รองรับ 500 – 1,000+ รูป)</h2>
-        <div class="drop-zone" id="dropZone">
-          <strong>คลิกหรือลากภาพจำนวนมากมาวางที่นี่</strong>
-          <p>รองรับ .jpg, .png, .webp, .bmp (ประมวลผลในเครื่อง ไม่ส่งไฟล์ออกนอกเครื่อง)</p>
-          <input type="file" id="fileInput" multiple accept="image/*" class="hidden" />
-          <input type="file" id="folderInput" webkitdirectory directory multiple class="hidden" />
+        <h2 class="card-title">1. ภาพต้นทาง (รองรับ 500 - 1,000+ รูป)</h2>
+        <div class="tabs">
+          <button class="tab-btn active" id="tabFolder" type="button">เลือกโฟลเดอร์ภาพ (เร็วสุด)</button>
+          <button class="tab-btn" id="tabDrop" type="button">โยน / ลากวางภาพเข้าเว็บ</button>
         </div>
-        <div class="input-row" style="margin-top: 10px;">
-          <button class="btn" id="pickFilesBtn" type="button" style="flex:1;">เลือกหลายไฟล์</button>
-          <button class="btn" id="pickFolderBtn" type="button" style="flex:1;">เลือกทั้งโฟลเดอร์</button>
-          <button class="btn" id="clearFilesBtn" type="button">ล้างคิว</button>
+
+        <div id="panelFolder">
+          <div class="input-row">
+            <input type="text" id="sourceDirDisplay" readonly placeholder="คลิกเลือกโฟลเดอร์ภาพต้นทาง..." />
+            <button class="btn" id="pickFolderBtn" type="button">เลือก...</button>
+            <button class="btn" id="clearFolderBtn" type="button">ล้างคิว</button>
+          </div>
+          <div class="checks" style="margin-top: 10px;">
+            <label class="check-item">
+              <input type="checkbox" id="includeSubfolders" checked />
+              <span>รวมภาพในโฟลเดอร์ย่อยด้วย</span>
+            </label>
+          </div>
+          <div class="count-badge">
+            <span>จำนวนภาพที่พบ</span>
+            <strong id="sourceCountText">ยังไม่ได้เลือกโฟลเดอร์</strong>
+          </div>
         </div>
-        <div class="count-badge">
-          <span>ภาพที่พร้อมรวมทั้งหมด</span>
-          <strong id="sourceCountText">0 รูป</strong>
+
+        <div id="panelDrop" class="hidden">
+          <div class="drop-zone" id="dropZone">
+            <strong>คลิกหรือลากภาพจำนวนมากมาวางที่นี่</strong>
+            <p>รองรับ .jpg, .png, .webp, .bmp (ประมวลผลบนเบราว์เซอร์ทันที ไม่ค้าง)</p>
+            <input type="file" id="fileInput" multiple accept="image/*" class="hidden" />
+            <input type="file" id="folderInput" webkitdirectory directory multiple class="hidden" />
+          </div>
+          <div class="count-badge">
+            <span id="dropStatusText">ยังไม่มีภาพที่ลากวาง</span>
+            <button class="btn" id="clearDropBtn" type="button" style="padding: 4px 9px; font-size: 11.5px;">ล้างคิว</button>
+          </div>
         </div>
       </div>
 
       <div class="card">
-        <h2 class="card-title">2. รูปแบบกรอบ 16:9 & พื้นหลังพาสเทล</h2>
+        <h2 class="card-title">2. รูปแบบกรอบ 16:9 &amp; พื้นหลังพาสเทล</h2>
         <div class="grid-2">
           <div class="field">
             <label for="layoutStyle">สไตล์การจัดวางภาพ</label>
@@ -122,7 +143,19 @@
           </div>
         </div>
 
+        <div class="field" style="margin-top: 2px;">
+          <label for="qualityMode">คุณภาพการย่อภาพ</label>
+          <select id="qualityMode">
+            <option value="high" selected>คมชัดสูง (High Smoothing)</option>
+            <option value="medium">สมดุล / เร็วขึ้น</option>
+          </select>
+        </div>
+
         <div class="checks">
+          <label class="check-item">
+            <input type="checkbox" id="optSharpen" checked />
+            <span>คงความคมชัด (Sharpen)</span>
+          </label>
           <label class="check-item">
             <input type="checkbox" id="optBorder" checked />
             <span>กรอบขาว + มุมมน</span>
@@ -135,14 +168,10 @@
       </div>
 
       <div class="card">
-        <h2 class="card-title">3. โฟลเดอร์ปลายทาง (Save Directory)</h2>
+        <h2 class="card-title">3. โฟลเดอร์ปลายทาง</h2>
         <div class="input-row">
-          <input type="text" id="outputDirDisplay" readonly value="ยังไม่เลือก (คลิกเลือกโฟลเดอร์ปลายทาง — Chrome/Edge)" />
-          <button class="btn" id="pickOutputBtn" type="button">เลือกโฟลเดอร์...</button>
-        </div>
-        <div class="count-badge" style="margin-top:8px;">
-          <span>โหมดบันทึกไฟล์</span>
-          <strong id="saveModeText">ดาวน์โหลดอัตโนมัติ (แนะนำให้เลือกโฟลเดอร์ปลายทาง)</strong>
+          <input type="text" id="outputDirDisplay" readonly value="ยังไม่เลือก (คลิกเลือกโฟลเดอร์ปลายทาง)" />
+          <button class="btn" id="pickOutputBtn" type="button">เลือก...</button>
         </div>
       </div>
 
@@ -150,6 +179,7 @@
       <button class="btn btn-danger hidden" id="cancelBtn" type="button" style="margin-top: 8px;">■ หยุดการทำงาน</button>
     </section>
 
+    <!-- Right Column: Live Progress & Preview -->
     <section>
       <div class="status-banner" id="statusBanner"></div>
 
@@ -161,7 +191,9 @@
             <span class="progress-label">ดำเนินการจากภาพต้นฉบับทั้งหมด</span>
             <span class="progress-nums" id="imgProgressNums">0 / 0 รูป &nbsp;<strong>0.0%</strong></span>
           </div>
-          <div class="progress-track"><div class="progress-fill" id="imgProgressBar"></div></div>
+          <div class="progress-track">
+            <div class="progress-fill" id="imgProgressBar"></div>
+          </div>
         </div>
 
         <div class="progress-block">
@@ -169,14 +201,28 @@
             <span class="progress-label">สร้างภาพรวม 16:9 เสร็จแล้ว</span>
             <span class="progress-nums" id="frameProgressNums">0 / 0 เฟรม &nbsp;<strong>0.0%</strong></span>
           </div>
-          <div class="progress-track"><div class="progress-fill frames" id="frameProgressBar"></div></div>
+          <div class="progress-track">
+            <div class="progress-fill frames" id="frameProgressBar"></div>
+          </div>
         </div>
 
         <div class="stats-row">
-          <div class="stat-box"><div class="k">ความเร็ว</div><div class="v" id="statSpeed">-</div></div>
-          <div class="stat-box"><div class="k">เวลาที่ใช้ไป</div><div class="v" id="statElapsed">-</div></div>
-          <div class="stat-box"><div class="k">คาดว่าเหลือเวลา</div><div class="v" id="statEta">-</div></div>
-          <div class="stat-box"><div class="k">กำลังประมวลผลไฟล์</div><div class="v" id="statCurrent">-</div></div>
+          <div class="stat-box">
+            <div class="k">ความเร็ว</div>
+            <div class="v" id="statSpeed">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="k">เวลาที่ใช้ไป</div>
+            <div class="v" id="statElapsed">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="k">คาดว่าเหลือเวลา</div>
+            <div class="v" id="statEta">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="k">กำลังประมวลผลไฟล์</div>
+            <div class="v" id="statCurrent">-</div>
+          </div>
         </div>
       </div>
 
