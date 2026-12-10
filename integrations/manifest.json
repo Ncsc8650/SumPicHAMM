@@ -1,0 +1,31 @@
+{
+  "service": "sumpic_studio",
+  "name": "SumPic Studio",
+  "version": "1.1.0",
+  "port": 8775,
+  "base_url": "http://127.0.0.1:8775",
+  "endpoints": {
+    "ui": "/",
+    "health": "/health",
+    "manifest": "/manifest",
+    "system_metrics": "/api/system/metrics",
+    "browse_folder": "/api/browse-folder",
+    "open_folder": "/api/open-folder",
+    "scan_folder": "/api/scan-folder",
+    "upload_batch": "/api/upload-batch",
+    "clear_staged": "/api/clear-staged",
+    "start_job": "/api/jobs/start",
+    "cancel_job": "/api/jobs/cancel",
+    "job_status": "/api/jobs/status",
+    "preview": "/api/preview"
+  },
+  "defaults": {
+    "layout_style": "freeform",
+    "per_frame_mode": "freeform_3_9",
+    "resolution": "1080p",
+    "bg_style": "pastel_random",
+    "fit_mode": "contain",
+    "output_format": "png",
+    "workers": 4
+  }
+}

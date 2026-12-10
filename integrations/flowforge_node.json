@@ -1,0 +1,20 @@
+{
+  "node_type": "sumpic_collage_16_9",
+  "display_name": "SumPic 16:9 Freeform Pastel Collage",
+  "service_url": "http://127.0.0.1:8775",
+  "start_endpoint": "/api/jobs/start",
+  "status_endpoint": "/api/jobs/status",
+  "cancel_endpoint": "/api/jobs/cancel",
+  "parameters": {
+    "source_dir": {"type": "string", "required": true},
+    "output_dir": {"type": "string", "default": "D:\\aigemini\\sumpic\\outputs"},
+    "include_subfolders": {"type": "boolean", "default": true},
+    "layout_style": {"type": "enum", "values": ["freeform", "grid"], "default": "freeform"},
+    "per_frame_mode": {"type": "enum", "values": ["freeform_3_9", "freeform_3_6", "random_4_9", "random_4_6_9", "3", "4", "6", "9"], "default": "freeform_3_9"},
+    "resolution": {"type": "enum", "values": ["1080p", "1440p", "4k"], "default": "1080p"},
+    "bg_style": {"type": "enum", "values": ["pastel_random", "pastel_gradient"], "default": "pastel_random"},
+    "fit_mode": {"type": "enum", "values": ["contain", "cover"], "default": "contain"},
+    "output_format": {"type": "enum", "values": ["png", "jpg"], "default": "png"},
+    "workers": {"type": "integer", "default": 4, "min": 1, "max": 8}
+  }
+}

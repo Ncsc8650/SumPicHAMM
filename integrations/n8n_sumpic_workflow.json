@@ -1,0 +1,43 @@
+{
+  "name": "SumPic Studio - 16:9 Freeform Pastel Collage Batch",
+  "nodes": [
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8775/api/jobs/start",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"source_dir\": \"D:\\\\Photos\\\\Input\",\n  \"output_dir\": \"D:\\\\aigemini\\\\sumpic\\\\outputs\",\n  \"include_subfolders\": true,\n  \"layout_style\": \"freeform\",\n  \"per_frame_mode\": \"freeform_3_9\",\n  \"resolution\": \"1080p\",\n  \"bg_style\": \"pastel_random\",\n  \"fit_mode\": \"contain\",\n  \"output_format\": \"png\",\n  \"sharpen\": true,\n  \"add_shadow\": true,\n  \"add_border\": true,\n  \"workers\": 4\n}"
+      },
+      "id": "sumpic-start",
+      "name": "Start SumPic Collage Job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [260, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8775/api/jobs/status"
+      },
+      "id": "sumpic-status",
+      "name": "Poll SumPic Status & Telemetry",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [520, 300]
+    }
+  ],
+  "connections": {
+    "Start SumPic Collage Job": {
+      "main": [
+        [
+          {
+            "node": "Poll SumPic Status & Telemetry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

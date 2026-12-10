@@ -1,0 +1,1 @@
+# SumPic Studio package
