@@ -57,6 +57,7 @@ class StartJobRequest(BaseModel):
     source_dir: str
     output_dir: str = str(DEFAULT_OUTPUT_DIR)
     include_subfolders: bool = True
+    order_mode: str = "random"
     per_frame_mode: str = "freeform_3_9"
     layout_style: str = "freeform"
     aspect_ratio: str = "16:9"
@@ -230,6 +231,7 @@ def start_job(req: StartJobRequest):
             source_dir=req.source_dir,
             output_dir=req.output_dir,
             include_subfolders=req.include_subfolders,
+            order_mode=req.order_mode,
             per_frame_mode=req.per_frame_mode,
             layout_style=req.layout_style,
             aspect_ratio=req.aspect_ratio,

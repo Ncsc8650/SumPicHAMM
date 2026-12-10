@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id);
 
 let sourceMode = "folder"; // "folder" | "drop"
+let orderMode = "random"; // "random" | "sequential"
 let uploadSessionId = "";
 let stagedDir = "";
 let stagedTotal = 0;
@@ -186,6 +187,7 @@ async function startCollageJob() {
     source_dir: src,
     output_dir: out,
     include_subfolders: sourceMode === "drop" ? false : $("includeSubfolders").checked,
+    order_mode: orderMode,
     per_frame_mode: $("perFrameMode").value,
     layout_style: $("layoutStyle").value,
     aspect_ratio: $("aspectRatio").value,
@@ -394,6 +396,16 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   $("tabFolder").addEventListener("click", () => switchSourceTab("folder"));
   $("tabDrop").addEventListener("click", () => switchSourceTab("drop"));
+  $("orderRandomBtn")?.addEventListener("click", () => {
+    orderMode = "random";
+    $("orderRandomBtn").classList.add("active");
+    $("orderSeqBtn").classList.remove("active");
+  });
+  $("orderSeqBtn")?.addEventListener("click", () => {
+    orderMode = "sequential";
+    $("orderSeqBtn").classList.add("active");
+    $("orderRandomBtn").classList.remove("active");
+  });
   $("browseSourceBtn").addEventListener("click", () =>
     browseFolder("sourceDirInput", "เลือกโฟลเดอร์ภาพต้นทาง", scanSourceFolder)
   );

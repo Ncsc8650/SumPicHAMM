@@ -25,6 +25,7 @@
     "16:9", "9:16", "4:3", "3:4", "1:1", "4:5", "3:2", "2:3", "21:9", "random_mix"
   ],
   "defaults": {
+    "order_mode": "random",
     "aspect_ratio": "16:9",
     "layout_style": "freeform",
     "per_frame_mode": "freeform_3_9",

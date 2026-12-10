@@ -8,7 +8,7 @@ description: Architecture guide and runbook for SumPic Studio (D:\aigemini\sumpi
 ## Overview
 - **Purpose:** Randomly shuffle and combine large volumes of images (500–1,000+ files) into crisp collage frames across **10 aspect ratio modes** (`16:9`, `9:16`, `4:3`, `3:4`, `1:1`, `4:5`, `3:2`, `2:3`, `21:9`, `random_mix`) across HD / 2K / 4K resolution tiers with randomized pastel backgrounds (`solid` or `gradient`) until **100%** of input images are consumed.
 - **Aspect-Aware Freeform Layout (`freeform`, default):** Uses recursive Binary Space Partitioning (BSP) + asymmetric portrait/landscape templates + justified rows dynamically tuned to the chosen canvas `target_ar` (`usable_w / usable_h`) so portrait photos stay full vertical height and landscape photos stay full horizontal width without forced cropping. Also supports `grid` mode.
-- **Per-Frame Mode:** `freeform_3_9` (default, freely picks 3–9 images avoiding 1-image orphan tails), `freeform_3_6`, `random_4_9`, `random_4_6_9`, or fixed `3`/`4`/`6`/`9`.
+- **Per-Frame Mode & Order:** `order_mode`: `random` (default, shuffles all images) or `sequential` (natural numeric filename sort). `per_frame_mode`: `freeform_3_9` (default, freely picks 3–9 images avoiding 1-image orphan tails), `freeform_3_6`, `random_4_9`, `random_4_6_9`, or fixed `3`/`4`/`6`/`9`.
 - **Live Telemetry:** Real-time CPU %, RAM % (`Used/Total GB`), Disk % + Read/Write MB/s + Free GB, App RAM MB, plus dual progress bars (`processed_images / total_images` and `completed_frames / total_frames`), speed (`images/sec`), and ETA.
 
 ## Key Files

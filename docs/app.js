@@ -25,6 +25,7 @@ const CURATED_PASTELS = [
 ];
 
 let sourceMode = "folder";
+let orderMode = "random"; // "random" | "sequential"
 let selectedFiles = [];
 let outputDirHandle = null;
 let cancelRequested = false;
@@ -823,11 +824,17 @@ async function startJob() {
   const addBorder = $("optBorder").checked;
   const addShadow = $("optShadow").checked;
 
-  const shuffled = selectedFiles.slice();
-  shuffleArray(shuffled);
-  trackGenStartEvent(shuffled.length, aspectRatioSetting, layoutStyle);
-  const batches = partitionBatches(shuffled, perFrameMode);
-  const totalImages = shuffled.length;
+  const ordered = selectedFiles.slice();
+  if (orderMode === "sequential") {
+    ordered.sort((a, b) =>
+      (a.name || "").localeCompare(b.name || "", undefined, { numeric: true, sensitivity: "base" })
+    );
+  } else {
+    shuffleArray(ordered);
+  }
+  trackGenStartEvent(ordered.length, aspectRatioSetting, `${layoutStyle} · ${orderMode}`);
+  const batches = partitionBatches(ordered, perFrameMode);
+  const totalImages = ordered.length;
   const totalFrames = batches.length;
   let processedImages = 0;
   let completedFrames = 0;
@@ -1055,6 +1062,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
   $("tabFolder").addEventListener("click", () => switchSourceTab("folder"));
   $("tabDrop").addEventListener("click", () => switchSourceTab("drop"));
+  $("orderRandomBtn")?.addEventListener("click", () => {
+    orderMode = "random";
+    $("orderRandomBtn").classList.add("active");
+    $("orderSeqBtn").classList.remove("active");
+  });
+  $("orderSeqBtn")?.addEventListener("click", () => {
+    orderMode = "sequential";
+    $("orderSeqBtn").classList.add("active");
+    $("orderRandomBtn").classList.remove("active");
+  });
 
   const dz = $("dropZone");
   dz.addEventListener("click", () => $("fileInput").click());

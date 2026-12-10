@@ -1,6 +1,7 @@
 import gc
 import os
 import random
+import re
 import threading
 import time
 import uuid
@@ -15,6 +16,12 @@ from .config import (
     SUPPORTED_EXTENSIONS,
     resolve_canvas_size,
 )
+
+
+def _natural_sort_key(path: Path) -> List[Any]:
+    """Natural sort key so img_2.jpg comes before img_10.jpg."""
+    parts = re.split(r"(\d+)", str(path).lower())
+    return [int(p) if p.isdigit() else p for p in parts]
 
 
 def scan_images_in_folder(folder: Path, include_subfolders: bool = True) -> List[Path]:
@@ -32,7 +39,7 @@ def scan_images_in_folder(folder: Path, include_subfolders: bool = True) -> List
         for entry in folder.iterdir():
             if entry.is_file() and entry.suffix.lower() in SUPPORTED_EXTENSIONS:
                 results.append(entry)
-    results.sort()
+    results.sort(key=_natural_sort_key)
     return results
 
 
@@ -153,6 +160,7 @@ class CollageJobManager:
         source_dir: str,
         output_dir: str,
         include_subfolders: bool = True,
+        order_mode: str = "random",
         per_frame_mode: str = "freeform_3_9",
         layout_style: str = "freeform",
         aspect_ratio: str = "16:9",
@@ -192,6 +200,7 @@ class CollageJobManager:
                     "started_at": time.time(),
                     "config": {
                         "include_subfolders": include_subfolders,
+                        "order_mode": order_mode,
                         "per_frame_mode": per_frame_mode,
                         "layout_style": layout_style,
                         "aspect_ratio": aspect_ratio,
@@ -216,6 +225,7 @@ class CollageJobManager:
                 src_path,
                 out_path,
                 include_subfolders,
+                order_mode,
                 per_frame_mode,
                 layout_style,
                 aspect_ratio,
@@ -241,6 +251,7 @@ class CollageJobManager:
         src_path: Path,
         out_path: Path,
         include_subfolders: bool,
+        order_mode: str,
         per_frame_mode: str,
         layout_style: str,
         aspect_ratio: str,
@@ -265,7 +276,8 @@ class CollageJobManager:
                 return
 
             master_rng = random.Random()
-            master_rng.shuffle(images)
+            if order_mode != "sequential":
+                master_rng.shuffle(images)
             batches = partition_into_frames(images, per_frame_mode=per_frame_mode, rng=master_rng)
             total_images = len(images)
             total_frames = len(batches)
