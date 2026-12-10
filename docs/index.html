@@ -208,20 +208,23 @@
       </div>
 
       <div class="card">
-        <h2 class="card-title">3. โฟลเดอร์ปลายทาง / วิธีบันทึก</h2>
+        <h2 class="card-title">3. โฟลเดอร์ปลายทาง</h2>
         <div class="input-row" id="outputDirRow">
-          <input type="text" id="outputDirDisplay" readonly value="ยังไม่เลือก (คลิกเลือกโฟลเดอร์ปลายทาง)" />
+          <input type="text" id="outputDirDisplay" readonly value="เลือกโฟลเดอร์ปลายทาง (หรือบันทึกเข้า Downloads อัตโนมัติ)" />
           <button class="btn" id="pickOutputBtn" type="button">เลือก...</button>
         </div>
-        <div class="count-badge hidden" id="mobileSaveBadge">
-          <span>บนเบราว์เซอร์มือถือ</span>
-          <strong>รวมเป็นไฟล์ .ZIP + แตะบันทึกรูปได้ทันที</strong>
+        <div class="count-badge" id="saveModeBadge">
+          <span>วิธีบันทึกไฟล์</span>
+          <strong id="saveModeText">บันทึกเป็นไฟล์ภาพทีละรูป (ไม่รวม ZIP)</strong>
         </div>
       </div>
 
       <button class="btn btn-primary" id="startBtn" type="button">▶ เริ่มสุ่มรวมภาพจนครบ 100%</button>
       <button class="btn btn-danger hidden" id="cancelBtn" type="button" style="margin-top: 8px;">■ หยุดการทำงาน</button>
-      <button class="btn btn-primary hidden" id="downloadZipBtn" type="button" style="margin-top: 10px; background: linear-gradient(135deg, #34d399, #60a5fa);">⬇ ดาวน์โหลดภาพทั้งหมด (.ZIP)</button>
+      <div class="input-row hidden" id="mobileSaveActions" style="margin-top: 10px;">
+        <button class="btn btn-primary" id="saveAllImagesBtn" type="button" style="flex:1; background: linear-gradient(135deg, #34d399, #60a5fa);">⬇ บันทึกภาพทั้งหมด (ทีละรูป)</button>
+        <button class="btn hidden" id="shareAllImagesBtn" type="button">📤 บันทึกลงอัลบั้ม</button>
+      </div>
     </section>
 
     <!-- Right Column: Live Progress & Preview -->
@@ -291,6 +294,16 @@
       </div>
     </div>
   </div>
+
+  <footer class="support-footer" id="supportFooter">
+    <div class="support-marquee-wrap">
+      <div class="support-marquee">
+        <span class="support-text">☕ เป็นกำลังใจให้ผู้เขียนโปรแกรม โดยการสนับสนุนค่ากาแฟได้ที่ พร้อมเพย์ (1101401216797 ดิษดล พฤก...) เพื่อเป็นกำลังใจในการสร้างเว็ปอื่นให้ใช้ฟรีอื่นๆอีก ต่อไป ปล. ยังมี เด้งพิ่ง ด้วยไอแบบอัตโนมัติด้วยนะ อยากเล่น ก็รบกวนช่วยค่ากาแฟนะครับ &nbsp;&nbsp;✦&nbsp;&nbsp;</span>
+        <span class="support-text" aria-hidden="true">☕ เป็นกำลังใจให้ผู้เขียนโปรแกรม โดยการสนับสนุนค่ากาแฟได้ที่ พร้อมเพย์ (1101401216797 ดิษดล พฤก...) เพื่อเป็นกำลังใจในการสร้างเว็ปอื่นให้ใช้ฟรีอื่นๆอีก ต่อไป ปล. ยังมี เด้งพิ่ง ด้วยไอแบบอัตโนมัติด้วยนะ อยากเล่น ก็รบกวนช่วยค่ากาแฟนะครับ &nbsp;&nbsp;✦&nbsp;&nbsp;</span>
+      </div>
+    </div>
+    <button class="btn copy-pp-btn" id="copyPromptPayBtn" type="button">คัดลอกพร้อมเพย์</button>
+  </footer>
 
   <script src="./app.js"></script>
 </body>

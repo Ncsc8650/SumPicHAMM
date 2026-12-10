@@ -30,7 +30,6 @@ let outputDirHandle = null;
 let cancelRequested = false;
 let isRunning = false;
 let generatedOutputs = []; // { filename, blob, url }
-let lastZipUrl = null;
 
 // ---- Mobile & In-App Browser Detection ----
 function isMobileDevice() {
@@ -118,101 +117,35 @@ function handleMobileEnvironment() {
     });
   }
 
-  // Mobile browsers do not support showDirectoryPicker -> switch cleanly to multi-photo picker & ZIP saver
-  const canPickDir = typeof window.showDirectoryPicker === "function" && !isMobileDevice();
-  if (!canPickDir) {
+  // Check directory picker availability (desktop Chrome/Edge or supported Android browsers)
+  const supportsDirPicker = typeof window.showDirectoryPicker === "function";
+  if (!supportsDirPicker || isMobileDevice()) {
     switchSourceTab("drop");
-    $("tabFolder").classList.add("hidden");
-    $("outputDirRow").classList.add("hidden");
-    $("mobileSaveBadge").classList.remove("hidden");
+    if (!supportsDirPicker) {
+      $("tabFolder").classList.add("hidden");
+    }
     if (isMobileDevice()) {
       $("outputFormat").value = "jpg";
+      $("saveModeText").textContent = supportsDirPicker
+        ? "กดเลือกโฟลเดอร์ปลายทาง หรือบันทึกเป็นไฟล์ภาพทีละรูป"
+        : "ดาวน์โหลดเป็นไฟล์ภาพ (.jpg/.png) ลงเครื่องทีละรูปโดยตรง";
     }
   }
 }
 
-// ---- Minimal Zero-Dependency ZIP (STORE) Builder for Mobile Multi-File Save ----
-const CRC_TABLE = (() => {
-  const t = new Uint32Array(256);
-  for (let i = 0; i < 256; i++) {
-    let c = i;
-    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
-    t[i] = c >>> 0;
-  }
-  return t;
-})();
-
-function crc32(bytes) {
-  let c = 0xffffffff;
-  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-async function buildZipBlob(items) {
-  const enc = new TextEncoder();
-  const parts = [];
-  const central = [];
-  let offset = 0;
-
-  for (const item of items) {
-    const nameBytes = enc.encode(item.filename);
-    const data = new Uint8Array(await item.blob.arrayBuffer());
-    const crc = crc32(data);
-
-    const lh = new ArrayBuffer(30);
-    const lv = new DataView(lh);
-    lv.setUint32(0, 0x04034b50, true);
-    lv.setUint16(4, 20, true);
-    lv.setUint16(6, 0x0800, true); // UTF-8
-    lv.setUint16(8, 0, true); // STORE
-    lv.setUint16(10, 0, true);
-    lv.setUint16(12, 0, true);
-    lv.setUint32(14, crc, true);
-    lv.setUint32(18, data.length, true);
-    lv.setUint32(22, data.length, true);
-    lv.setUint16(26, nameBytes.length, true);
-    lv.setUint16(28, 0, true);
-
-    parts.push(new Uint8Array(lh), nameBytes, data);
-
-    const ch = new ArrayBuffer(46);
-    const cv = new DataView(ch);
-    cv.setUint32(0, 0x02014b50, true);
-    cv.setUint16(4, 20, true);
-    cv.setUint16(6, 20, true);
-    cv.setUint16(8, 0x0800, true);
-    cv.setUint16(10, 0, true);
-    cv.setUint16(12, 0, true);
-    cv.setUint16(14, 0, true);
-    cv.setUint32(16, crc, true);
-    cv.setUint32(20, data.length, true);
-    cv.setUint32(24, data.length, true);
-    cv.setUint16(28, nameBytes.length, true);
-    cv.setUint16(30, 0, true);
-    cv.setUint16(32, 0, true);
-    cv.setUint16(34, 0, true);
-    cv.setUint16(36, 0, true);
-    cv.setUint32(38, 0, true);
-    cv.setUint32(42, offset, true);
-
-    central.push(new Uint8Array(ch), nameBytes);
-    offset += 30 + nameBytes.length + data.length;
-  }
-
-  let cdSize = 0;
-  for (const c of central) cdSize += c.length;
-  const eocd = new ArrayBuffer(22);
-  const ev = new DataView(eocd);
-  ev.setUint32(0, 0x06054b50, true);
-  ev.setUint16(4, 0, true);
-  ev.setUint16(6, 0, true);
-  ev.setUint16(8, items.length, true);
-  ev.setUint16(10, items.length, true);
-  ev.setUint32(12, cdSize, true);
-  ev.setUint32(16, offset, true);
-  ev.setUint16(20, 0, true);
-
-  return new Blob([...parts, ...central, new Uint8Array(eocd)], { type: "application/zip" });
+// ---- PromptPay Copy Helper ----
+function setupSupportFooter() {
+  const btn = $("copyPromptPayBtn");
+  if (!btn) return;
+  btn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText("1101401216797");
+      btn.textContent = "คัดลอกแล้ว ✓";
+      setTimeout(() => { btn.textContent = "คัดลอกพร้อมเพย์"; }, 2000);
+    } catch (_) {
+      prompt("เลขพร้อมเพย์สำหรับสนับสนุนค่ากาแฟ:", "1101401216797");
+    }
+  });
 }
 
 // ---- Telemetry (Browser Memory + Event Loop Lag Heartbeat + Storage Quota) ----
@@ -330,11 +263,21 @@ async function pickSourceFolder() {
 }
 
 async function pickOutputDirectory() {
-  if (!window.showDirectoryPicker) return;
+  if (typeof window.showDirectoryPicker !== "function") {
+    alert(
+      "เบราว์เซอร์มือถือรุ่นนี้ไม่อนุญาตให้เว็บเปิดหน้าต่างเลือกโฟลเดอร์ระบบ\n\nภาพทุกใบที่สร้างเสร็จจะถูกดาวน์โหลดเป็นไฟล์ภาพ (.jpg/.png) เข้าสู่โฟลเดอร์ Downloads ของมือถือให้โดยตรง (หรือกดปุ่ม 'บันทึกลงอัลบั้ม' เพื่อเซฟเข้าคลังภาพ)"
+    );
+    return;
+  }
   try {
     outputDirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
     $("outputDirDisplay").value = `โฟลเดอร์: ${outputDirHandle.name}`;
-  } catch (_) {}
+    $("saveModeText").textContent = `บันทึกลงโฟลเดอร์ "${outputDirHandle.name}" เป็นไฟล์ภาพโดยตรง`;
+  } catch (e) {
+    if (e && e.name !== "AbortError") {
+      alert("ไม่สามารถเข้าถึงโฟลเดอร์นี้ได้ ระบบจะดาวน์โหลดเป็นไฟล์ภาพเข้าเครื่องโดยตรงแทน");
+    }
+  }
 }
 
 // ---- Pastel & Aspect-Aware Freeform BSP Engine ----
@@ -660,19 +603,36 @@ function setHeartbeat(mode, text) {
   $("heartbeatText").textContent = text;
 }
 
-async function downloadAllAsZip() {
+async function saveAllImagesIndividually() {
   if (!generatedOutputs.length) return;
-  $("downloadZipBtn").disabled = true;
-  $("downloadZipBtn").textContent = "กำลังแพ็กไฟล์ ZIP...";
+  const btn = $("saveAllImagesBtn");
+  btn.disabled = true;
   try {
-    const zipBlob = await buildZipBlob(generatedOutputs);
-    if (lastZipUrl) URL.revokeObjectURL(lastZipUrl);
-    lastZipUrl = URL.createObjectURL(zipBlob);
-    const name = `SumPic_16x9_${new Date().toISOString().slice(0, 10)}.zip`;
-    triggerDownload(lastZipUrl, name);
+    for (let i = 0; i < generatedOutputs.length; i++) {
+      const item = generatedOutputs[i];
+      btn.textContent = `กำลังบันทึก ${i + 1}/${generatedOutputs.length}...`;
+      triggerDownload(item.url, item.filename);
+      await new Promise((r) => setTimeout(r, 350));
+    }
   } finally {
-    $("downloadZipBtn").disabled = false;
-    $("downloadZipBtn").textContent = `⬇ ดาวน์โหลดภาพทั้งหมด (.ZIP - ${generatedOutputs.length} ภาพ)`;
+    btn.disabled = false;
+    btn.textContent = `⬇ บันทึกภาพทั้งหมด (${generatedOutputs.length} รูป)`;
+  }
+}
+
+async function shareAllImagesToAlbum() {
+  if (!generatedOutputs.length || !navigator.share) return;
+  const files = generatedOutputs.map((x) => new File([x.blob], x.filename, { type: x.blob.type }));
+  const chunkSize = 10;
+  for (let i = 0; i < files.length; i += chunkSize) {
+    const chunk = files.slice(i, i + chunkSize);
+    if (navigator.canShare && navigator.canShare({ files: chunk })) {
+      try {
+        await navigator.share({ files: chunk, title: `SumPic (${chunk.length} ภาพ)` });
+      } catch (_) {
+        break;
+      }
+    }
   }
 }
 
@@ -684,16 +644,15 @@ async function startJob() {
   }
 
   $("statusBanner").className = "status-banner";
-  $("downloadZipBtn").classList.add("hidden");
+  $("mobileSaveActions").classList.add("hidden");
   isRunning = true;
   cancelRequested = false;
   $("startBtn").classList.add("hidden");
   $("cancelBtn").classList.remove("hidden");
-  setHeartbeat("busy", "กำลังสุ่มรวมภาพ 16:9...");
+  setHeartbeat("busy", "กำลังสุ่มรวมภาพ...");
 
   generatedOutputs.forEach((x) => URL.revokeObjectURL(x.url));
   generatedOutputs = [];
-  if (lastZipUrl) { URL.revokeObjectURL(lastZipUrl); lastZipUrl = null; }
   $("recentGrid").innerHTML = "";
 
   const aspectRatioSetting = $("aspectRatio").value;
@@ -822,17 +781,20 @@ async function startJob() {
         const blob = await new Promise((resolve) => canvas.toBlob(resolve, mime, 0.95));
         const filename = `${prefix}_${String(fIdx + 1).padStart(4, "0")}.${ext}`;
 
-        // Save directly into destination folder if user picked one on desktop Chrome/Edge
+        const previewUrl = URL.createObjectURL(blob);
+        const itemObj = { filename, blob, url: previewUrl };
+        generatedOutputs.push(itemObj);
+
+        // Save directly into selected destination folder, OR trigger direct image download (no ZIP)
         if (outputDirHandle) {
           const fh = await outputDirHandle.getFileHandle(filename, { create: true });
           const writable = await fh.createWritable();
           await writable.write(blob);
           await writable.close();
+        } else {
+          triggerDownload(previewUrl, filename);
+          await new Promise((r) => setTimeout(r, 250));
         }
-
-        const previewUrl = URL.createObjectURL(blob);
-        const itemObj = { filename, blob, url: previewUrl };
-        generatedOutputs.push(itemObj);
 
         completedFrames++;
         $("latestPreviewBox").innerHTML = `<img src="${previewUrl}" alt="${filename}" onclick="openModal('${previewUrl}', '${filename}')" style="cursor:pointer;" />`;
@@ -873,8 +835,14 @@ async function startJob() {
     }
 
     if (generatedOutputs.length > 0 && !outputDirHandle) {
-      $("downloadZipBtn").textContent = `⬇ ดาวน์โหลดภาพทั้งหมด (.ZIP - ${generatedOutputs.length} ภาพ)`;
-      $("downloadZipBtn").classList.remove("hidden");
+      $("saveAllImagesBtn").textContent = `⬇ บันทึกภาพทั้งหมดอีกครั้ง (${generatedOutputs.length} รูป)`;
+      $("mobileSaveActions").classList.remove("hidden");
+      const firstFile = new File([generatedOutputs[0].blob], generatedOutputs[0].filename, { type: generatedOutputs[0].blob.type });
+      if (navigator.canShare && navigator.share && navigator.canShare({ files: [firstFile] })) {
+        $("shareAllImagesBtn").classList.remove("hidden");
+      } else {
+        $("shareAllImagesBtn").classList.add("hidden");
+      }
     }
 
     if (cancelRequested) {
@@ -884,12 +852,8 @@ async function startJob() {
       setHeartbeat("ok", "เสร็จสมบูรณ์ 100%");
       const msg = outputDirHandle
         ? `เสร็จสมบูรณ์ 100%! รวมภาพ ${processedImages.toLocaleString()} รูป เป็นภาพสำเร็จ ${completedFrames.toLocaleString()} ภาพ บันทึกลงโฟลเดอร์ "${outputDirHandle.name}" เรียบร้อย`
-        : `เสร็จสมบูรณ์ 100%! รวมภาพ ${processedImages.toLocaleString()} รูป เป็นภาพสำเร็จ ${completedFrames.toLocaleString()} ภาพ — กดปุ่มดาวน์โหลด .ZIP หรือแตะที่รูปเพื่อบันทึกได้ทันที`;
+        : `เสร็จสมบูรณ์ 100%! รวมภาพ ${processedImages.toLocaleString()} รูป เป็นภาพสำเร็จ ${completedFrames.toLocaleString()} ภาพ — ดาวน์โหลดเป็นไฟล์ภาพเข้าเครื่องแล้ว (หรือกดปุ่มบันทึกลงอัลบั้มด้านล่างซ้าย)`;
       showBanner("ok", msg);
-      // Auto-trigger single ZIP download on finish when no folder handle was selected
-      if (!outputDirHandle && generatedOutputs.length > 0) {
-        await downloadAllAsZip();
-      }
     }
   } catch (err) {
     setHeartbeat("error", "เกิดข้อผิดพลาด");
@@ -924,6 +888,7 @@ window.openModal = function (url, filename = "sumpic_16x9.jpg") {
 
 document.addEventListener("DOMContentLoaded", () => {
   handleMobileEnvironment();
+  setupSupportFooter();
   updateBrowserTelemetry();
   setInterval(updateBrowserTelemetry, 1000);
 
@@ -958,7 +923,8 @@ document.addEventListener("DOMContentLoaded", () => {
   $("pickOutputBtn").addEventListener("click", pickOutputDirectory);
   $("startBtn").addEventListener("click", startJob);
   $("cancelBtn").addEventListener("click", () => { cancelRequested = true; });
-  $("downloadZipBtn").addEventListener("click", downloadAllAsZip);
+  $("saveAllImagesBtn").addEventListener("click", saveAllImagesIndividually);
+  $("shareAllImagesBtn").addEventListener("click", shareAllImagesToAlbum);
   $("modalCloseBtn").addEventListener("click", () => $("previewModal").classList.add("hidden"));
   $("previewModal").addEventListener("click", () => $("previewModal").classList.add("hidden"));
 });

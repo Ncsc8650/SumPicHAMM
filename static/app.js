@@ -364,4 +364,15 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("startBtn").addEventListener("click", startCollageJob);
   $("cancelBtn").addEventListener("click", cancelCollageJob);
   $("previewModal").addEventListener("click", () => $("previewModal").classList.add("hidden"));
+
+  const ppBtn = $("copyPromptPayBtn");
+  if (ppBtn) {
+    ppBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText("1101401216797");
+        ppBtn.textContent = "คัดลอกแล้ว ✓";
+        setTimeout(() => { ppBtn.textContent = "คัดลอกพร้อมเพย์"; }, 2000);
+      } catch (_) {}
+    });
+  }
 });
