@@ -370,26 +370,19 @@ async function recordLocalVisit() {
 
 function setupStatsDrawer() {
   const btn = $("statsToggleBtn");
-  const pop = $("statsPopover");
+  const modal = $("statsModal");
   const ref = $("statsRefreshBtn");
-  if (!btn || !pop) return;
+  const closeBtn = $("statsCloseBtn");
+  if (!btn || !modal) return;
 
-  btn.addEventListener("click", async (e) => {
-    e.stopPropagation();
-    const willOpen = pop.classList.contains("hidden");
-    pop.classList.toggle("hidden", !willOpen);
-    btn.textContent = willOpen ? "📊 สถิติ Log ▴" : "📊 สถิติ Log ▾";
-    if (willOpen) await fetchUsageStats();
+  btn.addEventListener("click", async () => {
+    modal.classList.remove("hidden");
+    await fetchUsageStats();
   });
 
-  pop.addEventListener("click", (e) => e.stopPropagation());
   if (ref) ref.addEventListener("click", fetchUsageStats);
-  document.addEventListener("click", () => {
-    if (!pop.classList.contains("hidden")) {
-      pop.classList.add("hidden");
-      btn.textContent = "📊 สถิติ Log ▾";
-    }
-  });
+  if (closeBtn) closeBtn.addEventListener("click", () => modal.classList.add("hidden"));
+  modal.addEventListener("click", () => modal.classList.add("hidden"));
 }
 
 document.addEventListener("DOMContentLoaded", async () => {

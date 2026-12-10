@@ -64,24 +64,9 @@
         <span id="heartbeatText">พร้อมทำงาน</span>
       </div>
 
-      <div class="stats-menu-wrap">
-        <button class="stats-toggle-btn" id="statsToggleBtn" type="button" title="คลิกเพื่อดูสถิติผู้ใช้งานและ Log">📊 สถิติ Log ▾</button>
-        <div class="stats-popover hidden" id="statsPopover">
-          <div class="stats-popover-head">
-            <strong>สถิติผู้ใช้งาน &amp; Log</strong>
-            <button class="stats-refresh-btn" id="statsRefreshBtn" type="button">รีเฟรช</button>
-          </div>
-          <div class="stats-summary-grid">
-            <div class="stats-sum-card"><span>เข้าใช้งานเว็บ</span><strong id="statVisits">-</strong></div>
-            <div class="stats-sum-card"><span>กด Gen ภาพ</span><strong id="statGenClicks">-</strong></div>
-            <div class="stats-sum-card"><span>สร้างสำเร็จ</span><strong id="statCompletedJobs">-</strong></div>
-          </div>
-          <div class="stats-subnote" id="statsScopeNote">กำลังโหลดสถิติ...</div>
-          <div class="stats-log-list" id="statsLogList">
-            <div class="stats-log-empty">ยังไม่มีรายการ Log</div>
-          </div>
-        </div>
-      </div>
+      <button class="stats-chevron-btn" id="statsToggleBtn" type="button" title="สถิติผู้ใช้งาน" aria-label="เปิดสถิติผู้ใช้งาน">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+      </button>
     </div>
   </header>
 
@@ -310,6 +295,27 @@
         <a class="btn btn-accent-sm" id="modalDownloadBtn" download="sumpic.jpg" href="#">บันทึกรูปนี้</a>
         <button class="btn hidden" id="modalShareBtn" type="button">แชร์ / บันทึกลงอัลบั้ม</button>
         <button class="btn" id="modalCloseBtn" type="button">ปิด</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="statsModal">
+    <div class="stats-modal-card" onclick="event.stopPropagation()">
+      <div class="stats-popover-head">
+        <strong>สถิติผู้ใช้งาน &amp; Activity Log</strong>
+        <div style="display:flex; gap:6px;">
+          <button class="stats-refresh-btn" id="statsRefreshBtn" type="button">รีเฟรช</button>
+          <button class="stats-refresh-btn" id="statsCloseBtn" type="button">ปิด ✕</button>
+        </div>
+      </div>
+      <div class="stats-summary-grid">
+        <div class="stats-sum-card"><span>เข้าใช้งานเว็บ</span><strong id="statVisits">0</strong></div>
+        <div class="stats-sum-card"><span>กด Gen ภาพ</span><strong id="statGenClicks">0</strong></div>
+        <div class="stats-sum-card"><span>สร้างสำเร็จ</span><strong id="statCompletedJobs">0</strong></div>
+      </div>
+      <div class="stats-subnote" id="statsScopeNote">กำลังโหลดสถิติ...</div>
+      <div class="stats-log-list" id="statsLogList">
+        <div class="stats-log-empty">ยังไม่มีรายการ Log</div>
       </div>
     </div>
   </div>
