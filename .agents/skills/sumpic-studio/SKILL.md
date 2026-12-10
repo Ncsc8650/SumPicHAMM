@@ -17,7 +17,7 @@ description: Architecture guide and runbook for SumPic Studio (D:\aigemini\sumpi
 - `app/job_manager.py` — Shuffles all images, partitions into frames, executes concurrently via `ThreadPoolExecutor`, tracks live progress and recent outputs.
 - `app/system_monitor.py` — `psutil`-based CPU, RAM, and Drive/Disk I/O telemetry.
 - `static/index.html`, `static/styles.css`, `static/app.js` — Clean Thai dark-mode dashboard (Full FastAPI local edition).
-- `docs/index.html`, `docs/styles.css`, `docs/app.js` — Browser-only HTML5 Canvas edition deployed to GitHub Pages (`https://ncsc8650.github.io/SumPicHAMM/`).
+- `docs/index.html`, `docs/styles.css`, `docs/app.js`, `docs/manifest.webmanifest` — Browser-only HTML5 Canvas edition deployed to GitHub Pages (`https://ncsc8650.github.io/SumPicHAMM/`), including mobile responsive layout, in-app browser escape (LINE/FB -> mobile browser), zero-dependency ZIP batch saver, and Web Share API support.
 - `integrations/` — `manifest.json`, `n8n_sumpic_workflow.json`, `flowforge_node.json`.
 - `start_sumpic.bat` — One-click Windows launcher.
 - `scripts/make_icon.py`, `scripts/create_desktop_shortcut.ps1` — Generates `static/sumpic.ico` & creates Desktop shortcut `SumPic Studio.lnk`.

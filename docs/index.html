@@ -2,11 +2,28 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1219" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <title>SumPic Studio — สุ่มรวมภาพ 16:9 พื้นหลังพาสเทล</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
+  <!-- Mobile In-App Browser Escape Banner (shown only inside LINE / FB / IG WebView) -->
+  <div class="inapp-banner hidden" id="inappBanner">
+    <div>
+      <strong>เปิดด้วยเบราว์เซอร์มือถือ (Chrome / Safari)</strong>
+      <span>แอปแชทอาจบล็อกการเลือกหลายรูปหรือบันทึกไฟล์ แนะนำให้เปิดในเบราว์เซอร์หลัก</span>
+    </div>
+    <div class="inapp-actions">
+      <button class="btn btn-accent-sm" id="openExtBrowserBtn" type="button">เปิดในเบราว์เซอร์</button>
+      <button class="btn" id="copyUrlBtn" type="button">คัดลอกลิงก์</button>
+    </div>
+  </div>
+
   <header class="topbar">
     <div class="brand">
       <div class="brand-badge">16:9</div>
@@ -49,7 +66,7 @@
         <h2 class="card-title">1. ภาพต้นทาง (รองรับ 500 - 1,000+ รูป)</h2>
         <div class="tabs">
           <button class="tab-btn active" id="tabFolder" type="button">เลือกโฟลเดอร์ภาพ (เร็วสุด)</button>
-          <button class="tab-btn" id="tabDrop" type="button">โยน / ลากวางภาพเข้าเว็บ</button>
+          <button class="tab-btn" id="tabDrop" type="button">เลือกหลายรูป / ลากวาง</button>
         </div>
 
         <div id="panelFolder">
@@ -72,13 +89,13 @@
 
         <div id="panelDrop" class="hidden">
           <div class="drop-zone" id="dropZone">
-            <strong>คลิกหรือลากภาพจำนวนมากมาวางที่นี่</strong>
-            <p>รองรับ .jpg, .png, .webp, .bmp (ประมวลผลบนเบราว์เซอร์ทันที ไม่ค้าง)</p>
+            <strong>แตะเพื่อเลือกหลายภาพ หรือลากภาพมาวางที่นี่</strong>
+            <p>รองรับ .jpg, .png, .webp, .bmp (เลือกจากคลังภาพมือถือได้ทีละหลายร้อยรูป)</p>
             <input type="file" id="fileInput" multiple accept="image/*" class="hidden" />
             <input type="file" id="folderInput" webkitdirectory directory multiple class="hidden" />
           </div>
           <div class="count-badge">
-            <span id="dropStatusText">ยังไม่มีภาพที่ลากวาง</span>
+            <span id="dropStatusText">ยังไม่มีภาพที่เลือก</span>
             <button class="btn" id="clearDropBtn" type="button" style="padding: 4px 9px; font-size: 11.5px;">ล้างคิว</button>
           </div>
         </div>
@@ -168,15 +185,20 @@
       </div>
 
       <div class="card">
-        <h2 class="card-title">3. โฟลเดอร์ปลายทาง</h2>
-        <div class="input-row">
+        <h2 class="card-title">3. โฟลเดอร์ปลายทาง / วิธีบันทึก</h2>
+        <div class="input-row" id="outputDirRow">
           <input type="text" id="outputDirDisplay" readonly value="ยังไม่เลือก (คลิกเลือกโฟลเดอร์ปลายทาง)" />
           <button class="btn" id="pickOutputBtn" type="button">เลือก...</button>
+        </div>
+        <div class="count-badge hidden" id="mobileSaveBadge">
+          <span>บนเบราว์เซอร์มือถือ</span>
+          <strong>รวมเป็นไฟล์ .ZIP + แตะบันทึกรูปได้ทันที</strong>
         </div>
       </div>
 
       <button class="btn btn-primary" id="startBtn" type="button">▶ เริ่มสุ่มรวมภาพ 16:9 จนครบ 100%</button>
       <button class="btn btn-danger hidden" id="cancelBtn" type="button" style="margin-top: 8px;">■ หยุดการทำงาน</button>
+      <button class="btn btn-primary hidden" id="downloadZipBtn" type="button" style="margin-top: 10px; background: linear-gradient(135deg, #34d399, #60a5fa);">⬇ ดาวน์โหลดภาพทั้งหมด (.ZIP)</button>
     </section>
 
     <!-- Right Column: Live Progress & Preview -->
@@ -237,7 +259,14 @@
   </main>
 
   <div class="modal hidden" id="previewModal">
-    <img id="modalImg" src="" alt="Full 16:9 Preview" />
+    <div class="modal-inner" onclick="event.stopPropagation()">
+      <img id="modalImg" src="" alt="Full 16:9 Preview" />
+      <div class="modal-actions">
+        <a class="btn btn-accent-sm" id="modalDownloadBtn" download="sumpic.jpg" href="#">บันทึกรูปนี้</a>
+        <button class="btn hidden" id="modalShareBtn" type="button">แชร์ / บันทึกลงอัลบั้ม</button>
+        <button class="btn" id="modalCloseBtn" type="button">ปิด</button>
+      </div>
+    </div>
   </div>
 
   <script src="./app.js"></script>

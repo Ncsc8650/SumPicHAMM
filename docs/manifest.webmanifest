@@ -1,0 +1,9 @@
+{
+  "name": "SumPic Studio",
+  "short_name": "SumPic 16:9",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f1219",
+  "theme_color": "#0f1219",
+  "description": "สุ่มรวมภาพ 16:9 พื้นหลังสีพาสเทลแบบอิสระ"
+}

@@ -17,7 +17,151 @@ let selectedFiles = [];
 let outputDirHandle = null;
 let cancelRequested = false;
 let isRunning = false;
-let recentThumbUrls = [];
+let generatedOutputs = []; // { filename, blob, url }
+let lastZipUrl = null;
+
+// ---- Mobile & In-App Browser Detection ----
+function isMobileDevice() {
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+}
+
+function detectInAppBrowser() {
+  const ua = navigator.userAgent || "";
+  if (/Line\//i.test(ua)) return "LINE";
+  if (/FBAN|FBAV|Messenger/i.test(ua)) return "Facebook";
+  if (/Instagram/i.test(ua)) return "Instagram";
+  if (/BytedanceWebview|TikTok/i.test(ua)) return "TikTok";
+  return null;
+}
+
+function handleMobileEnvironment() {
+  const inApp = detectInAppBrowser();
+  const url = new URL(window.location.href);
+
+  // LINE official external browser force parameter
+  if (inApp === "LINE" && !url.searchParams.has("openExternalBrowser")) {
+    url.searchParams.set("openExternalBrowser", "1");
+    window.location.replace(url.toString());
+    return;
+  }
+
+  if (inApp) {
+    $("inappBanner").classList.remove("hidden");
+    $("openExtBrowserBtn").addEventListener("click", () => {
+      const target = new URL(window.location.href);
+      target.searchParams.set("openExternalBrowser", "1");
+      if (/Android/i.test(navigator.userAgent || "")) {
+        const clean = target.toString().replace(/^https?:\/\//, "");
+        window.location.href = `intent://${clean}#Intent;scheme=https;package=com.android.chrome;end`;
+      } else {
+        window.open(target.toString(), "_blank");
+      }
+    });
+    $("copyUrlBtn").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(window.location.origin + window.location.pathname);
+        $("copyUrlBtn").textContent = "คัดลอกแล้ว ✓";
+      } catch (_) {}
+    });
+  }
+
+  // Mobile browsers do not support showDirectoryPicker -> switch cleanly to multi-photo picker & ZIP saver
+  const canPickDir = typeof window.showDirectoryPicker === "function" && !isMobileDevice();
+  if (!canPickDir) {
+    switchSourceTab("drop");
+    $("tabFolder").classList.add("hidden");
+    $("outputDirRow").classList.add("hidden");
+    $("mobileSaveBadge").classList.remove("hidden");
+    // Default JPG on mobile so 500-1000+ photos never blow mobile browser RAM
+    if (isMobileDevice()) {
+      $("outputFormat").value = "jpg";
+    }
+  }
+}
+
+// ---- Minimal Zero-Dependency ZIP (STORE) Builder for Mobile Multi-File Save ----
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+async function buildZipBlob(items) {
+  const enc = new TextEncoder();
+  const parts = [];
+  const central = [];
+  let offset = 0;
+
+  for (const item of items) {
+    const nameBytes = enc.encode(item.filename);
+    const data = new Uint8Array(await item.blob.arrayBuffer());
+    const crc = crc32(data);
+
+    const lh = new ArrayBuffer(30);
+    const lv = new DataView(lh);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true); // UTF-8
+    lv.setUint16(8, 0, true); // STORE
+    lv.setUint16(10, 0, true);
+    lv.setUint16(12, 0, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, data.length, true);
+    lv.setUint32(22, data.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+
+    parts.push(new Uint8Array(lh), nameBytes, data);
+
+    const ch = new ArrayBuffer(46);
+    const cv = new DataView(ch);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, 0, true);
+    cv.setUint16(14, 0, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+
+    central.push(new Uint8Array(ch), nameBytes);
+    offset += 30 + nameBytes.length + data.length;
+  }
+
+  let cdSize = 0;
+  for (const c of central) cdSize += c.length;
+  const eocd = new ArrayBuffer(22);
+  const ev = new DataView(eocd);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, items.length, true);
+  ev.setUint16(10, items.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, offset, true);
+  ev.setUint16(20, 0, true);
+
+  return new Blob([...parts, ...central, new Uint8Array(eocd)], { type: "application/zip" });
+}
 
 // ---- Telemetry (Browser Memory + Event Loop Lag Heartbeat + Storage Quota) ----
 let lastTick = performance.now();
@@ -84,7 +228,7 @@ function switchSourceTab(mode) {
 function addInputFiles(fileList, folderName = "") {
   const incoming = Array.from(fileList).filter((f) => {
     const low = f.name.toLowerCase();
-    return VALID_EXT.some((ext) => low.endsWith(ext));
+    return VALID_EXT.some((ext) => low.endsWith(ext)) || (f.type && f.type.startsWith("image/"));
   });
   selectedFiles = selectedFiles.concat(incoming);
   if (folderName) {
@@ -98,7 +242,7 @@ function clearFiles() {
   selectedFiles = [];
   $("sourceDirDisplay").value = "";
   $("sourceCountText").textContent = "ยังไม่ได้เลือกโฟลเดอร์";
-  $("dropStatusText").textContent = "ยังไม่มีภาพที่ลากวาง";
+  $("dropStatusText").textContent = "ยังไม่มีภาพที่เลือก";
 }
 
 async function readDirectoryRecursively(dirHandle, includeSubfolders, outFiles) {
@@ -134,19 +278,14 @@ async function pickSourceFolder() {
 }
 
 async function pickOutputDirectory() {
-  if (!window.showDirectoryPicker) {
-    alert("เบราว์เซอร์นี้ไม่รองรับการเลือกโฟลเดอร์โดยตรง ระบบจะดาวน์โหลดไฟล์ให้อัตโนมัติแทน (แนะนำใช้ Chrome หรือ Edge)");
-    return;
-  }
+  if (!window.showDirectoryPicker) return;
   try {
     outputDirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
     $("outputDirDisplay").value = `โฟลเดอร์: ${outputDirHandle.name}`;
-  } catch (_) {
-    // user cancelled
-  }
+  } catch (_) {}
 }
 
-// ---- Pastel & Aspect-Aware Freeform BSP Engine (JS Port) ----
+// ---- Pastel & Aspect-Aware Freeform BSP Engine ----
 function hsvToRgb(h, s, v) {
   const i = Math.floor(h * 6);
   const f = h * 6 - i;
@@ -415,25 +554,29 @@ function roundedRectPath(ctx, x, y, w, h, r) {
 }
 
 async function loadBitmap(file) {
-  return await createImageBitmap(file, { imageOrientation: "from-image" });
+  if (typeof createImageBitmap === "function") {
+    try {
+      return await createImageBitmap(file, { imageOrientation: "from-image" });
+    } catch (_) {
+      return await createImageBitmap(file);
+    }
+  }
+  return await new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = (e) => { URL.revokeObjectURL(url); reject(e); };
+    img.src = url;
+  });
 }
 
-async function saveBlob(blob, filename) {
-  if (outputDirHandle) {
-    const fh = await outputDirHandle.getFileHandle(filename, { create: true });
-    const writable = await fh.createWritable();
-    await writable.write(blob);
-    await writable.close();
-  } else {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-  }
+function triggerDownload(url, filename) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
 function showBanner(type, msg) {
@@ -450,6 +593,22 @@ function setHeartbeat(mode, text) {
   $("heartbeatText").textContent = text;
 }
 
+async function downloadAllAsZip() {
+  if (!generatedOutputs.length) return;
+  $("downloadZipBtn").disabled = true;
+  $("downloadZipBtn").textContent = "กำลังแพ็กไฟล์ ZIP...";
+  try {
+    const zipBlob = await buildZipBlob(generatedOutputs);
+    if (lastZipUrl) URL.revokeObjectURL(lastZipUrl);
+    lastZipUrl = URL.createObjectURL(zipBlob);
+    const name = `SumPic_16x9_${new Date().toISOString().slice(0, 10)}.zip`;
+    triggerDownload(lastZipUrl, name);
+  } finally {
+    $("downloadZipBtn").disabled = false;
+    $("downloadZipBtn").textContent = `⬇ ดาวน์โหลดภาพทั้งหมด (.ZIP - ${generatedOutputs.length} ภาพ)`;
+  }
+}
+
 async function startJob() {
   if (isRunning) return;
   if (!selectedFiles.length) {
@@ -458,14 +617,16 @@ async function startJob() {
   }
 
   $("statusBanner").className = "status-banner";
+  $("downloadZipBtn").classList.add("hidden");
   isRunning = true;
   cancelRequested = false;
   $("startBtn").classList.add("hidden");
   $("cancelBtn").classList.remove("hidden");
   setHeartbeat("busy", "กำลังสุ่มรวมภาพ 16:9...");
 
-  recentThumbUrls.forEach((u) => URL.revokeObjectURL(u));
-  recentThumbUrls = [];
+  generatedOutputs.forEach((x) => URL.revokeObjectURL(x.url));
+  generatedOutputs = [];
+  if (lastZipUrl) { URL.revokeObjectURL(lastZipUrl); lastZipUrl = null; }
   $("recentGrid").innerHTML = "";
 
   const [W, H] = RES_PRESETS[$("resolution").value] || [1920, 1080];
@@ -515,9 +676,7 @@ async function startJob() {
         try {
           const bmp = await loadBitmap(file);
           loaded.push({ file, bmp, aspect: bmp.width / Math.max(1, bmp.height) });
-        } catch (_) {
-          // skip unreadable file
-        }
+        } catch (_) {}
         processedImages++;
       }
 
@@ -584,20 +743,29 @@ async function startJob() {
           ctx.restore();
         }
 
-        loaded.forEach((x) => x.bmp.close());
+        loaded.forEach((x) => { if (typeof x.bmp.close === "function") x.bmp.close(); });
 
         const blob = await new Promise((resolve) => canvas.toBlob(resolve, mime, 0.95));
         const filename = `${prefix}_${String(fIdx + 1).padStart(4, "0")}.${ext}`;
-        await saveBlob(blob, filename);
+
+        // Save directly into destination folder if user picked one on desktop Chrome/Edge
+        if (outputDirHandle) {
+          const fh = await outputDirHandle.getFileHandle(filename, { create: true });
+          const writable = await fh.createWritable();
+          await writable.write(blob);
+          await writable.close();
+        }
+
+        const previewUrl = URL.createObjectURL(blob);
+        const itemObj = { filename, blob, url: previewUrl };
+        generatedOutputs.push(itemObj);
 
         completedFrames++;
-        const previewUrl = URL.createObjectURL(blob);
-        recentThumbUrls.unshift(previewUrl);
-        $("latestPreviewBox").innerHTML = `<img src="${previewUrl}" alt="${filename}" onclick="openModal('${previewUrl}')" style="cursor:pointer;" />`;
+        $("latestPreviewBox").innerHTML = `<img src="${previewUrl}" alt="${filename}" onclick="openModal('${previewUrl}', '${filename}')" style="cursor:pointer;" />`;
 
         const card = document.createElement("div");
         card.className = "thumb-card";
-        card.onclick = () => openModal(previewUrl);
+        card.onclick = () => openModal(previewUrl, filename);
         card.innerHTML = `
           <img src="${previewUrl}" alt="${filename}" />
           <div class="thumb-meta">
@@ -606,11 +774,11 @@ async function startJob() {
           </div>
         `;
         $("recentGrid").prepend(card);
-        while ($("recentGrid").children.length > 12) {
+        while ($("recentGrid").children.length > 16) {
           $("recentGrid").lastElementChild.remove();
         }
       } else {
-        loaded.forEach((x) => x.bmp.close());
+        loaded.forEach((x) => { if (typeof x.bmp.close === "function") x.bmp.close(); });
       }
 
       const elapsed = Math.max(0.1, (performance.now() - t0) / 1000);
@@ -627,8 +795,12 @@ async function startJob() {
       $("statElapsed").textContent = formatDuration(elapsed);
       $("statEta").textContent = formatDuration(eta);
 
-      // Yield to browser UI thread so progress bars & stop button stay responsive
       await new Promise((r) => setTimeout(r, 15));
+    }
+
+    if (generatedOutputs.length > 0 && !outputDirHandle) {
+      $("downloadZipBtn").textContent = `⬇ ดาวน์โหลดภาพทั้งหมด (.ZIP - ${generatedOutputs.length} ภาพ)`;
+      $("downloadZipBtn").classList.remove("hidden");
     }
 
     if (cancelRequested) {
@@ -636,10 +808,14 @@ async function startJob() {
       showBanner("error", `หยุดการทำงานแล้ว (สร้างไปแล้ว ${completedFrames.toLocaleString()} เฟรม)`);
     } else {
       setHeartbeat("ok", "เสร็จสมบูรณ์ 100%");
-      showBanner(
-        "ok",
-        `เสร็จสมบูรณ์ 100%! รวมภาพ ${processedImages.toLocaleString()} รูป เป็นภาพ 16:9 จำนวน ${completedFrames.toLocaleString()} ภาพเรียบร้อย`
-      );
+      const msg = outputDirHandle
+        ? `เสร็จสมบูรณ์ 100%! รวมภาพ ${processedImages.toLocaleString()} รูป เป็นภาพ 16:9 จำนวน ${completedFrames.toLocaleString()} ภาพ บันทึกลงโฟลเดอร์ "${outputDirHandle.name}" เรียบร้อย`
+        : `เสร็จสมบูรณ์ 100%! รวมภาพ ${processedImages.toLocaleString()} รูป เป็นภาพ 16:9 จำนวน ${completedFrames.toLocaleString()} ภาพ — กดปุ่มดาวน์โหลด .ZIP ด้านซ้าย หรือแตะที่รูปเพื่อบันทึกได้ทันที`;
+      showBanner("ok", msg);
+      // Auto-trigger single ZIP download on finish when no folder handle was selected
+      if (!outputDirHandle && generatedOutputs.length > 0) {
+        await downloadAllAsZip();
+      }
     }
   } catch (err) {
     setHeartbeat("error", "เกิดข้อผิดพลาด");
@@ -651,12 +827,29 @@ async function startJob() {
   }
 }
 
-window.openModal = function (url) {
+window.openModal = function (url, filename = "sumpic_16x9.jpg") {
   $("modalImg").src = url;
+  $("modalDownloadBtn").href = url;
+  $("modalDownloadBtn").download = filename;
+
+  const shareBtn = $("modalShareBtn");
+  const item = generatedOutputs.find((x) => x.url === url);
+  if (item && navigator.canShare && navigator.share) {
+    const fileObj = new File([item.blob], item.filename, { type: item.blob.type });
+    if (navigator.canShare({ files: [fileObj] })) {
+      shareBtn.classList.remove("hidden");
+      shareBtn.onclick = () => navigator.share({ files: [fileObj], title: item.filename }).catch(() => {});
+    } else {
+      shareBtn.classList.add("hidden");
+    }
+  } else {
+    shareBtn.classList.add("hidden");
+  }
   $("previewModal").classList.remove("hidden");
 };
 
 document.addEventListener("DOMContentLoaded", () => {
+  handleMobileEnvironment();
   updateBrowserTelemetry();
   setInterval(updateBrowserTelemetry, 1000);
 
@@ -691,5 +884,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("pickOutputBtn").addEventListener("click", pickOutputDirectory);
   $("startBtn").addEventListener("click", startJob);
   $("cancelBtn").addEventListener("click", () => { cancelRequested = true; });
+  $("downloadZipBtn").addEventListener("click", downloadAllAsZip);
+  $("modalCloseBtn").addEventListener("click", () => $("previewModal").classList.add("hidden"));
   $("previewModal").addEventListener("click", () => $("previewModal").classList.add("hidden"));
 });
