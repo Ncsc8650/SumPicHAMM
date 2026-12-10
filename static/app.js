@@ -325,7 +325,76 @@ async function pollStatus() {
   }
 }
 
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+function renderUsageStats(stats) {
+  if (!stats) return;
+  $("statVisits").textContent = Number(stats.visits || 0).toLocaleString();
+  $("statGenClicks").textContent = Number(stats.gen_clicks || 0).toLocaleString();
+  $("statCompletedJobs").textContent = Number(stats.completed_jobs || 0).toLocaleString();
+
+  const logs = stats.logs || [];
+  if (!logs.length) {
+    $("statsLogList").innerHTML = '<div class="stats-log-empty">ยังไม่มีรายการ Log</div>';
+    return;
+  }
+  $("statsLogList").innerHTML = logs
+    .map(
+      (item) => `
+      <div class="stats-log-item">
+        <div class="stats-log-top">
+          <span>${escapeHtml(item.event)}</span>
+          <span class="stats-log-ts">${escapeHtml(item.ts)}</span>
+        </div>
+        <div class="stats-log-detail">${escapeHtml(item.detail)}</div>
+      </div>`
+    )
+    .join("");
+}
+
+async function fetchUsageStats() {
+  try {
+    const res = await fetch("/api/stats");
+    if (res.ok) renderUsageStats(await res.json());
+  } catch (_) {}
+}
+
+async function recordLocalVisit() {
+  try {
+    const res = await fetch("/api/stats/visit", { method: "POST" });
+    if (res.ok) renderUsageStats(await res.json());
+  } catch (_) {}
+}
+
+function setupStatsDrawer() {
+  const btn = $("statsToggleBtn");
+  const pop = $("statsPopover");
+  const ref = $("statsRefreshBtn");
+  if (!btn || !pop) return;
+
+  btn.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const willOpen = pop.classList.contains("hidden");
+    pop.classList.toggle("hidden", !willOpen);
+    btn.textContent = willOpen ? "📊 สถิติ Log ▴" : "📊 สถิติ Log ▾";
+    if (willOpen) await fetchUsageStats();
+  });
+
+  pop.addEventListener("click", (e) => e.stopPropagation());
+  if (ref) ref.addEventListener("click", fetchUsageStats);
+  document.addEventListener("click", () => {
+    if (!pop.classList.contains("hidden")) {
+      pop.classList.add("hidden");
+      btn.textContent = "📊 สถิติ Log ▾";
+    }
+  });
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
+  setupStatsDrawer();
+  await recordLocalVisit();
   await fetchHealthAndDefaults();
   await pollStatus();
   pollTimer = setInterval(pollStatus, 1000);

@@ -9,6 +9,8 @@
     "health": "/health",
     "manifest": "/manifest",
     "system_metrics": "/api/system/metrics",
+    "usage_stats": "/api/stats",
+    "record_visit": "/api/stats/visit",
     "browse_folder": "/api/browse-folder",
     "open_folder": "/api/open-folder",
     "scan_folder": "/api/scan-folder",

@@ -39,6 +39,25 @@
         <span class="dot" id="heartbeatDot"></span>
         <span id="heartbeatText">พร้อมทำงาน</span>
       </div>
+
+      <div class="stats-menu-wrap">
+        <button class="stats-toggle-btn" id="statsToggleBtn" type="button" title="คลิกเพื่อดูสถิติผู้ใช้งานและ Log">📊 สถิติ Log ▾</button>
+        <div class="stats-popover hidden" id="statsPopover">
+          <div class="stats-popover-head">
+            <strong>สถิติผู้ใช้งาน &amp; Log</strong>
+            <button class="stats-refresh-btn" id="statsRefreshBtn" type="button">รีเฟรช</button>
+          </div>
+          <div class="stats-summary-grid">
+            <div class="stats-sum-card"><span>เข้าใช้งานเว็บ</span><strong id="statVisits">0</strong></div>
+            <div class="stats-sum-card"><span>กด Gen ภาพ</span><strong id="statGenClicks">0</strong></div>
+            <div class="stats-sum-card"><span>สร้างสำเร็จ</span><strong id="statCompletedJobs">0</strong></div>
+          </div>
+          <div class="stats-subnote" id="statsScopeNote">ข้อมูลจากเครื่องเซิร์ฟเวอร์ (Local Log)</div>
+          <div class="stats-log-list" id="statsLogList">
+            <div class="stats-log-empty">ยังไม่มีรายการ Log</div>
+          </div>
+        </div>
+      </div>
     </div>
   </header>
 

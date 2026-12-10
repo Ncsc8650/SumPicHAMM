@@ -24,17 +24,19 @@ from .config import (
 )
 from .job_manager import CollageJobManager, scan_images_in_folder
 from .system_monitor import SystemMonitor
+from .usage_stats import UsageStatsStore
 
 app = FastAPI(
     title=APP_NAME,
     version=APP_VERSION,
-    description="Random 16:9 Pastel Collage Generator with Live Progress & System Telemetry",
+    description="Random Multi-Aspect Pastel Collage Generator with Live Progress & System Telemetry",
 )
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 monitor = SystemMonitor()
 job_manager = CollageJobManager()
+stats_store = UsageStatsStore()
 
 
 class FolderRequest(BaseModel):
@@ -112,6 +114,16 @@ def manifest():
 def get_system_metrics(output_dir: Optional[str] = None):
     target = output_dir or job_manager.get_status().get("output_dir")
     return monitor.get_metrics(target_output_dir=target)
+
+
+@app.get("/api/stats")
+def get_usage_stats():
+    return stats_store.get_stats()
+
+
+@app.post("/api/stats/visit")
+def record_visit():
+    return stats_store.record_visit(source="local-ui")
 
 
 @app.post("/api/browse-folder")
@@ -214,7 +226,7 @@ def clear_staged(session_id: str = Form(default="")):
 @app.post("/api/jobs/start")
 def start_job(req: StartJobRequest):
     try:
-        return job_manager.start_job(
+        res = job_manager.start_job(
             source_dir=req.source_dir,
             output_dir=req.output_dir,
             include_subfolders=req.include_subfolders,
@@ -230,7 +242,10 @@ def start_job(req: StartJobRequest):
             add_shadow=req.add_shadow,
             add_border=req.add_border,
             workers=req.workers,
+            on_finished=stats_store.record_gen_finish,
         )
+        stats_store.record_gen_start(req.aspect_ratio, req.layout_style)
+        return res
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

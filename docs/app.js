@@ -133,6 +133,158 @@ function handleMobileEnvironment() {
   }
 }
 
+// ---- Usage Stats & Activity Log (Global Counter + Local Scrollable Log) ----
+const COUNTER_NS = "ncsc8650_sumpichamm";
+const LOG_STORAGE_KEY = "sumpic_usage_logs_v1";
+const LOCAL_COUNTS_KEY = "sumpic_local_counts_v1";
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+function loadLocalCounts() {
+  try {
+    return JSON.parse(localStorage.getItem(LOCAL_COUNTS_KEY) || "{}") || {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function bumpLocalCount(key) {
+  const cur = loadLocalCounts();
+  cur[key] = (Number(cur[key]) || 0) + 1;
+  try {
+    localStorage.setItem(LOCAL_COUNTS_KEY, JSON.stringify(cur));
+  } catch (_) {}
+  return cur[key];
+}
+
+function appendUsageLog(event, detail) {
+  const now = new Date();
+  const ts = `${now.toLocaleDateString("th-TH")} ${now.toLocaleTimeString("th-TH", { hour12: false })}`;
+  let logs = [];
+  try {
+    logs = JSON.parse(localStorage.getItem(LOG_STORAGE_KEY) || "[]") || [];
+  } catch (_) {
+    logs = [];
+  }
+  logs.unshift({ ts, event, detail });
+  if (logs.length > 150) logs = logs.slice(0, 150);
+  try {
+    localStorage.setItem(LOG_STORAGE_KEY, JSON.stringify(logs));
+  } catch (_) {}
+  renderStatsLogs(logs);
+}
+
+function renderStatsLogs(logs) {
+  const list = $("statsLogList");
+  if (!list) return;
+  if (!logs || !logs.length) {
+    list.innerHTML = '<div class="stats-log-empty">ยังไม่มีรายการ Log</div>';
+    return;
+  }
+  list.innerHTML = logs
+    .map(
+      (item) => `
+      <div class="stats-log-item">
+        <div class="stats-log-top">
+          <span>${escapeHtml(item.event)}</span>
+          <span class="stats-log-ts">${escapeHtml(item.ts)}</span>
+        </div>
+        <div class="stats-log-detail">${escapeHtml(item.detail)}</div>
+      </div>`
+    )
+    .join("");
+}
+
+async function counterApi(action, key) {
+  const res = await fetch(`https://abacus.jasoncameron.dev/${action}/${COUNTER_NS}/${key}`, { cache: "no-store" });
+  if (!res.ok) throw new Error("Counter unavailable");
+  const data = await res.json();
+  return Number(data.value || 0);
+}
+
+async function refreshGlobalStats() {
+  const localCounts = loadLocalCounts();
+  try {
+    const logs = JSON.parse(localStorage.getItem(LOG_STORAGE_KEY) || "[]") || [];
+    renderStatsLogs(logs);
+  } catch (_) {}
+
+  try {
+    const [visits, gens, done] = await Promise.all([
+      counterApi("get", "visits"),
+      counterApi("get", "gen_clicks"),
+      counterApi("get", "completed_jobs"),
+    ]);
+    $("statVisits").textContent = visits.toLocaleString();
+    $("statGenClicks").textContent = gens.toLocaleString();
+    $("statCompletedJobs").textContent = done.toLocaleString();
+    $("statsScopeNote").textContent = `สถิติรวมผู้ใช้งานทั้งหมด (Global) · เครื่องนี้ Gen ${Number(localCounts.gen_clicks || 0).toLocaleString()} ครั้ง`;
+  } catch (_) {
+    $("statVisits").textContent = Number(localCounts.visits || 0).toLocaleString();
+    $("statGenClicks").textContent = Number(localCounts.gen_clicks || 0).toLocaleString();
+    $("statCompletedJobs").textContent = Number(localCounts.completed_jobs || 0).toLocaleString();
+    $("statsScopeNote").textContent = "สถิติบนอุปกรณ์นี้ (Local Storage)";
+  }
+}
+
+async function trackVisitEvent() {
+  bumpLocalCount("visits");
+  appendUsageLog("เข้าใช้งานเว็บไซต์", isMobileDevice() ? "เปิดจากเบราว์เซอร์มือถือ" : "เปิดจากเบราว์เซอร์คอมพิวเตอร์");
+  try {
+    const v = await counterApi("hit", "visits");
+    if ($("statVisits")) $("statVisits").textContent = v.toLocaleString();
+  } catch (_) {}
+}
+
+async function trackGenStartEvent(imgCount, aspectRatio, layoutStyle) {
+  bumpLocalCount("gen_clicks");
+  appendUsageLog("กด Gen รวมภาพ", `${imgCount.toLocaleString()} รูป · อัตราส่วน ${aspectRatio} · ${layoutStyle}`);
+  try {
+    const g = await counterApi("hit", "gen_clicks");
+    if ($("statGenClicks")) $("statGenClicks").textContent = g.toLocaleString();
+  } catch (_) {}
+}
+
+async function trackGenCompleteEvent(imgCount, frameCount, aspectRatio, cancelled) {
+  if (!cancelled) bumpLocalCount("completed_jobs");
+  appendUsageLog(
+    cancelled ? "หยุดงานกลางคัน" : "สร้างภาพสำเร็จ 100%",
+    `${imgCount.toLocaleString()} รูป → ${frameCount.toLocaleString()} เฟรม (${aspectRatio})`
+  );
+  if (!cancelled) {
+    try {
+      const c = await counterApi("hit", "completed_jobs");
+      if ($("statCompletedJobs")) $("statCompletedJobs").textContent = c.toLocaleString();
+    } catch (_) {}
+  }
+}
+
+function setupStatsDrawer() {
+  const btn = $("statsToggleBtn");
+  const pop = $("statsPopover");
+  const ref = $("statsRefreshBtn");
+  if (!btn || !pop) return;
+
+  btn.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const willOpen = pop.classList.contains("hidden");
+    pop.classList.toggle("hidden", !willOpen);
+    btn.textContent = willOpen ? "📊 สถิติ Log ▴" : "📊 สถิติ Log ▾";
+    if (willOpen) await refreshGlobalStats();
+  });
+
+  pop.addEventListener("click", (e) => e.stopPropagation());
+  if (ref) ref.addEventListener("click", refreshGlobalStats);
+  document.addEventListener("click", () => {
+    if (!pop.classList.contains("hidden")) {
+      pop.classList.add("hidden");
+      btn.textContent = "📊 สถิติ Log ▾";
+    }
+  });
+}
+
 // ---- PromptPay Copy Helper ----
 function setupSupportFooter() {
   const btn = $("copyPromptPayBtn");
@@ -669,6 +821,7 @@ async function startJob() {
 
   const shuffled = selectedFiles.slice();
   shuffleArray(shuffled);
+  trackGenStartEvent(shuffled.length, aspectRatioSetting, layoutStyle);
   const batches = partitionBatches(shuffled, perFrameMode);
   const totalImages = shuffled.length;
   const totalFrames = batches.length;
@@ -848,8 +1001,10 @@ async function startJob() {
     if (cancelRequested) {
       setHeartbeat("error", "หยุดงานแล้ว");
       showBanner("error", `หยุดการทำงานแล้ว (สร้างไปแล้ว ${completedFrames.toLocaleString()} เฟรม)`);
+      trackGenCompleteEvent(processedImages, completedFrames, aspectRatioSetting, true);
     } else {
       setHeartbeat("ok", "เสร็จสมบูรณ์ 100%");
+      trackGenCompleteEvent(processedImages, completedFrames, aspectRatioSetting, false);
       const msg = outputDirHandle
         ? `เสร็จสมบูรณ์ 100%! รวมภาพ ${processedImages.toLocaleString()} รูป เป็นภาพสำเร็จ ${completedFrames.toLocaleString()} ภาพ บันทึกลงโฟลเดอร์ "${outputDirHandle.name}" เรียบร้อย`
         : `เสร็จสมบูรณ์ 100%! รวมภาพ ${processedImages.toLocaleString()} รูป เป็นภาพสำเร็จ ${completedFrames.toLocaleString()} ภาพ — ดาวน์โหลดเป็นไฟล์ภาพเข้าเครื่องแล้ว (หรือกดปุ่มบันทึกลงอัลบั้มด้านล่างซ้าย)`;
@@ -889,6 +1044,8 @@ window.openModal = function (url, filename = "sumpic_16x9.jpg") {
 document.addEventListener("DOMContentLoaded", () => {
   handleMobileEnvironment();
   setupSupportFooter();
+  setupStatsDrawer();
+  trackVisitEvent();
   updateBrowserTelemetry();
   setInterval(updateBrowserTelemetry, 1000);
 

@@ -6,7 +6,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from .collage_engine import render_collage_frame
 from .config import (
@@ -165,6 +165,7 @@ class CollageJobManager:
         add_shadow: bool = True,
         add_border: bool = True,
         workers: int = 4,
+        on_finished: Optional[Callable[[str, int, int, str], None]] = None,
     ) -> Dict[str, Any]:
         if self.is_running():
             raise RuntimeError("มีงานกำลังทำงานอยู่ กรุณารอให้เสร็จหรือกดหยุดก่อน")
@@ -227,6 +228,7 @@ class CollageJobManager:
                 add_shadow,
                 add_border,
                 safe_workers,
+                on_finished,
             ),
             daemon=True,
         )
@@ -251,6 +253,7 @@ class CollageJobManager:
         add_shadow: bool,
         add_border: bool,
         workers: int,
+        on_finished: Optional[Callable[[str, int, int, str], None]] = None,
     ) -> None:
         try:
             images = scan_images_in_folder(src_path, include_subfolders=include_subfolders)
@@ -354,10 +357,17 @@ class CollageJobManager:
                     self._state["image_percent"] = 100.0
                     self._state["frame_percent"] = 100.0
                     self._state["status"] = "completed"
+                final_status = self._state["status"]
+                final_imgs = self._state["processed_images"]
+                final_frames = self._state["completed_frames"]
+            if on_finished is not None:
+                on_finished(final_status, final_imgs, final_frames, aspect_ratio)
         except Exception as exc:
             with self._lock:
                 self._state["status"] = "error"
                 self._state["error_message"] = str(exc)
                 self._state["finished_at"] = time.time()
+            if on_finished is not None:
+                on_finished("error", 0, 0, aspect_ratio)
         finally:
             gc.collect()
