@@ -16,7 +16,8 @@ description: Architecture guide and runbook for SumPic Studio (D:\aigemini\sumpi
 - `app/collage_engine.py` — Aspect-aware freeform BSP & grid layout engine, pastel color generator, EXIF auto-orientation, LANCZOS resampling, subtle UnsharpMask, rounded corners, and soft drop shadows.
 - `app/job_manager.py` — Shuffles all images, partitions into frames, executes concurrently via `ThreadPoolExecutor`, tracks live progress and recent outputs.
 - `app/system_monitor.py` — `psutil`-based CPU, RAM, and Drive/Disk I/O telemetry.
-- `static/index.html`, `static/styles.css`, `static/app.js` — Clean Thai dark-mode dashboard.
+- `static/index.html`, `static/styles.css`, `static/app.js` — Clean Thai dark-mode dashboard (Full FastAPI local edition).
+- `docs/index.html`, `docs/styles.css`, `docs/app.js` — Browser-only HTML5 Canvas edition deployed to GitHub Pages (`https://ncsc8650.github.io/SumPicHAMM/`).
 - `integrations/` — `manifest.json`, `n8n_sumpic_workflow.json`, `flowforge_node.json`.
 - `start_sumpic.bat` — One-click Windows launcher.
 - `scripts/make_icon.py`, `scripts/create_desktop_shortcut.ps1` — Generates `static/sumpic.ico` & creates Desktop shortcut `SumPic Studio.lnk`.

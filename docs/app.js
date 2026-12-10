@@ -1,0 +1,635 @@
+const $ = (id) => document.getElementById(id);
+
+const VALID_EXT = [".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"];
+const RES_PRESETS = {
+  "1080p": [1920, 1080],
+  "1440p": [2560, 1440],
+  "4k": [3840, 2160],
+};
+const CURATED_PASTELS = [
+  [252, 228, 236], [227, 242, 253], [232, 245, 233], [243, 229, 245],
+  [255, 243, 224], [255, 249, 196], [224, 247, 250], [251, 233, 231],
+  [237, 231, 246], [241, 248, 233], [255, 235, 238], [232, 234, 246],
+];
+
+let selectedFiles = [];
+let outputDirHandle = null;
+let cancelRequested = false;
+let isRunning = false;
+let recentThumbUrls = [];
+
+// ---- Telemetry (Browser Memory + Event Loop Lag Heartbeat + Storage Quota) ----
+let lastTick = performance.now();
+function updateBrowserTelemetry() {
+  const now = performance.now();
+  const lagMs = Math.max(0, now - lastTick - 1000);
+  lastTick = now;
+
+  const lagPct = Math.min(100, (lagMs / 500) * 100);
+  const cores = navigator.hardwareConcurrency || "-";
+  $("cpuPct").textContent = lagMs < 120 ? "ลื่นปกติ" : lagMs < 350 ? "ทำงานหนัก" : "หน่วงสูง";
+  $("cpuSub").textContent = `${cores} Logical Cores | Lag ${Math.round(lagMs)} ms`;
+  setMiniBar("cpuBar", Math.max(8, lagPct), lagMs > 350 ? "heavy" : lagMs > 120 ? "medium" : "normal");
+
+  if (performance.memory) {
+    const usedMb = performance.memory.usedJSHeapSize / (1024 * 1024);
+    const limitMb = performance.memory.jsHeapSizeLimit / (1024 * 1024);
+    const pct = (usedMb / limitMb) * 100;
+    $("ramPct").textContent = `${pct.toFixed(1)}%`;
+    $("ramSub").textContent = `${usedMb.toFixed(0)} / ${limitMb.toFixed(0)} MB Heap`;
+    setMiniBar("ramBar", pct, pct > 80 ? "heavy" : pct > 60 ? "medium" : "normal");
+  } else {
+    $("ramPct").textContent = "N/A";
+    $("ramSub").textContent = "จำกัดสิทธิ์โดยเบราว์เซอร์";
+  }
+
+  if (navigator.storage && navigator.storage.estimate) {
+    navigator.storage.estimate().then((est) => {
+      if (est.quota) {
+        const usedGb = (est.usage || 0) / (1024 ** 3);
+        const quotaGb = est.quota / (1024 ** 3);
+        const pct = Math.min(100, ((est.usage || 0) / est.quota) * 100);
+        $("diskPct").textContent = `${pct.toFixed(1)}%`;
+        $("diskSub").textContent = `ใช้ ${usedGb.toFixed(2)} / ${quotaGb.toFixed(1)} GB`;
+        setMiniBar("diskBar", Math.max(4, pct), pct > 85 ? "heavy" : "normal");
+      }
+    }).catch(() => {});
+  }
+}
+
+function setMiniBar(id, pct, level) {
+  const el = $(id);
+  el.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+  el.classList.remove("medium", "heavy");
+  if (level === "medium" || level === "heavy") el.classList.add(level);
+}
+
+function formatDuration(sec) {
+  if (sec === null || sec === undefined || Number.isNaN(sec)) return "-";
+  const s = Math.max(0, Math.round(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return m > 0 ? `${m} น. ${r} วิ` : `${r} วิ`;
+}
+
+// ---- File & Directory Handling ----
+function addInputFiles(fileList) {
+  const incoming = Array.from(fileList).filter((f) => {
+    const low = f.name.toLowerCase();
+    return VALID_EXT.some((ext) => low.endsWith(ext));
+  });
+  selectedFiles = selectedFiles.concat(incoming);
+  $("sourceCountText").textContent = `${selectedFiles.length.toLocaleString()} รูป`;
+}
+
+function clearFiles() {
+  selectedFiles = [];
+  $("sourceCountText").textContent = "0 รูป";
+}
+
+async function pickOutputDirectory() {
+  if (!window.showDirectoryPicker) {
+    alert("เบราว์เซอร์นี้ไม่รองรับการเลือกโฟลเดอร์โดยตรง ระบบจะดาวน์โหลดไฟล์ให้อัตโนมัติแทน (แนะนำใช้ Chrome หรือ Edge)");
+    return;
+  }
+  try {
+    outputDirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+    $("outputDirDisplay").value = `โฟลเดอร์: ${outputDirHandle.name}`;
+    $("saveModeText").textContent = `บันทึกลงโฟลเดอร์ "${outputDirHandle.name}" โดยตรง`;
+  } catch (_) {
+    // user cancelled
+  }
+}
+
+// ---- Pastel & Aspect-Aware Freeform BSP Engine (JS Port) ----
+function hsvToRgb(h, s, v) {
+  const i = Math.floor(h * 6);
+  const f = h * 6 - i;
+  const p = v * (1 - s);
+  const q = v * (1 - f * s);
+  const t = v * (1 - (1 - f) * s);
+  let r, g, b;
+  switch (i % 6) {
+    case 0: r = v; g = t; b = p; break;
+    case 1: r = q; g = v; b = p; break;
+    case 2: r = p; g = v; b = t; break;
+    case 3: r = p; g = q; b = v; break;
+    case 4: r = t; g = p; b = v; break;
+    default: r = v; g = p; b = q; break;
+  }
+  return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
+}
+
+function randomPastelRgb() {
+  if (Math.random() < 0.45) {
+    const base = CURATED_PASTELS[Math.floor(Math.random() * CURATED_PASTELS.length)];
+    return base.map((c) => Math.max(195, Math.min(252, c + Math.floor(Math.random() * 13) - 6)));
+  }
+  return hsvToRgb(Math.random(), 0.16 + Math.random() * 0.22, 0.90 + Math.random() * 0.08);
+}
+
+function rgbHex(rgb) {
+  return "#" + rgb.map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+
+function drawPastelBackground(ctx, w, h, bgStyle) {
+  const c1 = randomPastelRgb();
+  if (bgStyle !== "pastel_gradient") {
+    ctx.fillStyle = rgbHex(c1);
+    ctx.fillRect(0, 0, w, h);
+    return c1;
+  }
+  const c2 = randomPastelRgb();
+  const grad = ctx.createLinearGradient(0, 0, w, h);
+  grad.addColorStop(0, rgbHex(c1));
+  grad.addColorStop(1, rgbHex(c2));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+  return c1;
+}
+
+function shuffleArray(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+}
+
+function partitionBatches(items, mode) {
+  const map = {
+    freeform_3_9: [3, 4, 5, 6, 7, 8, 9],
+    freeform_3_6: [3, 4, 5, 6],
+    random_4_9: [4, 9],
+    random_4_6_9: [4, 6, 9],
+    "3": [3], "4": [4], "6": [6], "9": [9],
+  };
+  const choices = map[mode] || [3, 4, 5, 6, 7, 8, 9];
+  const batches = [];
+  let idx = 0;
+  while (idx < items.length) {
+    const rem = items.length - idx;
+    let take;
+    if (choices.length === 1) {
+      take = Math.min(choices[0], rem);
+    } else {
+      const valid = choices.filter((c) => c <= rem);
+      if (!valid.length) {
+        take = rem;
+      } else {
+        const better = valid.filter((c) => rem - c !== 1);
+        const pool = better.length ? better : valid;
+        take = pool[Math.floor(Math.random() * pool.length)];
+      }
+    }
+    batches.push(items.slice(idx, idx + take));
+    idx += take;
+  }
+  return batches;
+}
+
+function makeLeaf(idx, aspect) {
+  return { split: null, itemIdx: idx, idealAr: Math.max(0.25, Math.min(4.0, aspect)) };
+}
+function combineH(left, right) {
+  return { split: "H", left, right, idealAr: left.idealAr + right.idealAr };
+}
+function combineV(top, bottom) {
+  const denom = 1 / Math.max(0.2, top.idealAr) + 1 / Math.max(0.2, bottom.idealAr);
+  return { split: "V", left: top, right: bottom, idealAr: 1 / denom };
+}
+function rowNode(indices, aspects) {
+  let n = makeLeaf(indices[0], aspects[indices[0]]);
+  for (let i = 1; i < indices.length; i++) n = combineH(n, makeLeaf(indices[i], aspects[indices[i]]));
+  return n;
+}
+function colNode(indices, aspects) {
+  let n = makeLeaf(indices[0], aspects[indices[0]]);
+  for (let i = 1; i < indices.length; i++) n = combineV(n, makeLeaf(indices[i], aspects[indices[i]]));
+  return n;
+}
+function randomBsp(indices, aspects) {
+  const n = indices.length;
+  if (n === 1) return makeLeaf(indices[0], aspects[indices[0]]);
+  if (n === 2) {
+    const a = makeLeaf(indices[0], aspects[indices[0]]);
+    const b = makeLeaf(indices[1], aspects[indices[1]]);
+    if (aspects[indices[0]] < 0.95 && aspects[indices[1]] < 0.95) {
+      return Math.random() < 0.85 ? combineH(a, b) : combineV(a, b);
+    }
+    return Math.random() < 0.55 ? combineH(a, b) : combineV(a, b);
+  }
+  const splitAt = 1 + Math.floor(Math.random() * (n - 1));
+  const L = randomBsp(indices.slice(0, splitAt), aspects);
+  const R = randomBsp(indices.slice(splitAt), aspects);
+  const arH = L.idealAr + R.idealAr;
+  const arV = 1 / (1 / Math.max(0.2, L.idealAr) + 1 / Math.max(0.2, R.idealAr));
+  if (Math.abs(arH - 1.78) < Math.abs(arV - 1.78) - 0.15) return Math.random() < 0.8 ? combineH(L, R) : combineV(L, R);
+  if (Math.abs(arV - 1.78) < Math.abs(arH - 1.78) - 0.15) return Math.random() < 0.8 ? combineV(L, R) : combineH(L, R);
+  return Math.random() < 0.5 ? combineH(L, R) : combineV(L, R);
+}
+
+function layoutRects(node, x, y, w, h, gap, out) {
+  if (!node.split) {
+    out.push([node.itemIdx, x, y, Math.max(24, w), Math.max(24, h)]);
+    return;
+  }
+  if (node.split === "H") {
+    const totalAr = Math.max(0.1, node.left.idealAr + node.right.idealAr);
+    const ratio = Math.max(0.22, Math.min(0.78, node.left.idealAr / totalAr));
+    const availW = Math.max(48, w - gap);
+    const w1 = Math.max(24, Math.round(availW * ratio));
+    const w2 = Math.max(24, availW - w1);
+    layoutRects(node.left, x, y, w1, h, gap, out);
+    layoutRects(node.right, x + w1 + gap, y, w2, h, gap, out);
+  } else {
+    const inv1 = 1 / Math.max(0.2, node.left.idealAr);
+    const inv2 = 1 / Math.max(0.2, node.right.idealAr);
+    const ratio = Math.max(0.22, Math.min(0.78, inv1 / (inv1 + inv2)));
+    const availH = Math.max(48, h - gap);
+    const h1 = Math.max(24, Math.round(availH * ratio));
+    const h2 = Math.max(24, availH - h1);
+    layoutRects(node.left, x, y, w, h1, gap, out);
+    layoutRects(node.right, x, y + h1 + gap, w, h2, gap, out);
+  }
+}
+
+function scoreRects(rects, aspects, canvasArea, fitMode) {
+  let totalArea = 0;
+  let minDim = 10000;
+  for (const [idx, , , sw, sh] of rects) {
+    const ar = aspects[idx];
+    let pw, ph;
+    if (fitMode === "cover") {
+      pw = sw; ph = sh;
+    } else if (sw / Math.max(1, sh) > ar) {
+      ph = sh; pw = ph * ar;
+    } else {
+      pw = sw; ph = pw / Math.max(0.1, ar);
+    }
+    totalArea += pw * ph;
+    minDim = Math.min(minDim, pw, ph);
+  }
+  const fillRatio = totalArea / Math.max(1, canvasArea);
+  const penalty = minDim >= 150 ? 0 : (150 - minDim) * 0.002;
+  return fillRatio - penalty;
+}
+
+function buildFreeformSlots(aspects, ux, uy, uw, uh, gap, fitMode) {
+  const n = aspects.length;
+  if (n === 1) return [[0, ux, uy, uw, uh]];
+  const candidates = [];
+  const base = Array.from({ length: n }, (_, i) => i);
+
+  if (n <= 4) candidates.push(rowNode(base, aspects));
+  const portraits = base.filter((i) => aspects[i] < 0.92);
+  const nonPortraits = base.filter((i) => aspects[i] >= 0.92);
+  if (portraits.length && nonPortraits.length) {
+    const p0 = portraits[0];
+    const rest = base.filter((i) => i !== p0);
+    if (rest.length === 2) {
+      candidates.push(combineH(makeLeaf(p0, aspects[p0]), colNode(rest, aspects)));
+      candidates.push(combineH(colNode(rest, aspects), makeLeaf(p0, aspects[p0])));
+    } else if (rest.length >= 3) {
+      candidates.push(combineH(makeLeaf(p0, aspects[p0]), randomBsp(rest, aspects)));
+      candidates.push(combineH(randomBsp(rest, aspects), makeLeaf(p0, aspects[p0])));
+    }
+  }
+  if (n >= 3) {
+    for (let k = 0; k < 12; k++) {
+      const perm = base.slice(); shuffleArray(perm);
+      const s = 1 + Math.floor(Math.random() * (n - 1));
+      candidates.push(combineV(rowNode(perm.slice(0, s), aspects), rowNode(perm.slice(s), aspects)));
+    }
+  }
+  if (n >= 5) {
+    for (let k = 0; k < 10; k++) {
+      const perm = base.slice(); shuffleArray(perm);
+      const c1 = 1 + Math.floor(Math.random() * (n - 2));
+      const c2 = c1 + 1 + Math.floor(Math.random() * (n - c1 - 1));
+      candidates.push(combineV(combineV(rowNode(perm.slice(0, c1), aspects), rowNode(perm.slice(c1, c2), aspects)), rowNode(perm.slice(c2), aspects)));
+    }
+  }
+  for (let k = 0; k < 60; k++) {
+    const perm = base.slice(); shuffleArray(perm);
+    candidates.push(randomBsp(perm, aspects));
+  }
+
+  const canvasArea = uw * uh;
+  const scored = candidates.map((tree) => {
+    const rects = [];
+    layoutRects(tree, ux, uy, uw, uh, gap, rects);
+    return [scoreRects(rects, aspects, canvasArea, fitMode), rects];
+  });
+  scored.sort((a, b) => b[0] - a[0]);
+  const best = scored[0][0];
+  const pool = scored.slice(0, 3).filter((x) => x[0] >= best - 0.06).map((x) => x[1]);
+  return pool.length ? pool[Math.floor(Math.random() * pool.length)] : scored[0][1];
+}
+
+function buildGridSlots(n, ux, uy, uw, uh, gap) {
+  const fixed = { 1:[1], 2:[2], 3:[3], 4:[2,2], 5:[3,2], 6:[3,3], 7:[4,3], 8:[4,4], 9:[3,3,3] };
+  let rows = fixed[n];
+  if (!rows) {
+    const cols = Math.max(1, Math.ceil(Math.sqrt(n * (16 / 9) * 0.75)));
+    const numR = Math.ceil(n / cols);
+    rows = [];
+    let rem = n;
+    for (let r = 0; r < numR; r++) {
+      const take = Math.ceil(rem / (numR - r));
+      rows.push(take);
+      rem -= take;
+    }
+  }
+  const cellH = Math.max(32, Math.floor((uh - gap * Math.max(0, rows.length - 1)) / rows.length));
+  const rects = [];
+  let idx = 0;
+  rows.forEach((colsInRow, rIdx) => {
+    const cellW = Math.max(32, Math.floor((uw - gap * Math.max(0, colsInRow - 1)) / colsInRow));
+    const rowW = colsInRow * cellW + gap * Math.max(0, colsInRow - 1);
+    const startX = ux + Math.floor((uw - rowW) / 2);
+    const rowY = uy + rIdx * (cellH + gap);
+    for (let c = 0; c < colsInRow && idx < n; c++) {
+      rects.push([idx++, startX + c * (cellW + gap), rowY, cellW, cellH]);
+    }
+  });
+  return rects;
+}
+
+function roundedRectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+async function loadBitmap(file) {
+  return await createImageBitmap(file, { imageOrientation: "from-image" });
+}
+
+async function saveBlob(blob, filename) {
+  if (outputDirHandle) {
+    const fh = await outputDirHandle.getFileHandle(filename, { create: true });
+    const writable = await fh.createWritable();
+    await writable.write(blob);
+    await writable.close();
+  } else {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+}
+
+function showBanner(type, msg) {
+  const b = $("statusBanner");
+  b.className = `status-banner show ${type}`;
+  b.textContent = msg;
+}
+
+function setHeartbeat(mode, text) {
+  const dot = $("heartbeatDot");
+  dot.classList.remove("busy", "error");
+  if (mode === "busy") dot.classList.add("busy");
+  if (mode === "error") dot.classList.add("error");
+  $("heartbeatText").textContent = text;
+}
+
+async function startJob() {
+  if (isRunning) return;
+  if (!selectedFiles.length) {
+    showBanner("error", "กรุณาเลือกหรือลากวางภาพเข้ามาก่อน");
+    return;
+  }
+
+  $("statusBanner").className = "status-banner";
+  isRunning = true;
+  cancelRequested = false;
+  $("startBtn").classList.add("hidden");
+  $("cancelBtn").classList.remove("hidden");
+  setHeartbeat("busy", "กำลังสุ่มรวมภาพ 16:9...");
+
+  recentThumbUrls.forEach((u) => URL.revokeObjectURL(u));
+  recentThumbUrls = [];
+  $("recentGrid").innerHTML = "";
+
+  const [W, H] = RES_PRESETS[$("resolution").value] || [1920, 1080];
+  const layoutStyle = $("layoutStyle").value;
+  const perFrameMode = $("perFrameMode").value;
+  const bgStyle = $("bgStyle").value;
+  const fitMode = $("fitMode").value;
+  const fmt = $("outputFormat").value;
+  const addBorder = $("optBorder").checked;
+  const addShadow = $("optShadow").checked;
+
+  const shuffled = selectedFiles.slice();
+  shuffleArray(shuffled);
+  const batches = partitionBatches(shuffled, perFrameMode);
+  const totalImages = shuffled.length;
+  const totalFrames = batches.length;
+  let processedImages = 0;
+  let completedFrames = 0;
+  const t0 = performance.now();
+
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+
+  const marginX = Math.round(W * 0.026);
+  const marginY = Math.round(H * 0.030);
+  const usableW = W - 2 * marginX;
+  const usableH = H - 2 * marginY;
+  const gap = Math.round(Math.min(W, H) * 0.016);
+  const borderPx = addBorder ? Math.max(2, Math.round(Math.min(W, H) * 0.004)) : 0;
+  const cornerRadius = Math.max(8, Math.round(Math.min(W, H) * 0.013));
+  const ext = fmt === "jpg" ? "jpg" : "png";
+  const mime = fmt === "jpg" ? "image/jpeg" : "image/png";
+  const prefix = `sumpic_${new Date().toISOString().replace(/[-:T]/g, "").slice(0, 15)}`;
+
+  try {
+    for (let fIdx = 0; fIdx < totalFrames; fIdx++) {
+      if (cancelRequested) break;
+      const batch = batches[fIdx];
+      const loaded = [];
+      for (const file of batch) {
+        if (cancelRequested) break;
+        $("statCurrent").textContent = file.name;
+        try {
+          const bmp = await loadBitmap(file);
+          loaded.push({ file, bmp, aspect: bmp.width / Math.max(1, bmp.height) });
+        } catch (_) {
+          // skip unreadable file
+        }
+        processedImages++;
+      }
+
+      if (loaded.length > 0 && !cancelRequested) {
+        const bgRgb = drawPastelBackground(ctx, W, H, bgStyle);
+        const bgHex = rgbHex(bgRgb);
+        const aspects = loaded.map((x) => x.aspect);
+        const slots =
+          layoutStyle === "grid"
+            ? buildGridSlots(loaded.length, marginX, marginY, usableW, usableH, gap)
+            : buildFreeformSlots(aspects, marginX, marginY, usableW, usableH, gap, fitMode);
+
+        for (const [idx, cx, cy, cw, ch] of slots) {
+          const { bmp } = loaded[idx];
+          const innerW = Math.max(16, cw - borderPx * 2);
+          const innerH = Math.max(16, ch - borderPx * 2);
+
+          let drawW, drawH, sx = 0, sy = 0, sw = bmp.width, sh = bmp.height;
+          if (fitMode === "cover") {
+            drawW = innerW;
+            drawH = innerH;
+            const targetAr = innerW / innerH;
+            const srcAr = bmp.width / bmp.height;
+            if (srcAr > targetAr) {
+              sw = bmp.height * targetAr;
+              sx = (bmp.width - sw) / 2;
+            } else {
+              sh = bmp.width / targetAr;
+              sy = (bmp.height - sh) / 2;
+            }
+          } else {
+            const scale = Math.min(innerW / bmp.width, innerH / bmp.height);
+            drawW = Math.round(bmp.width * scale);
+            drawH = Math.round(bmp.height * scale);
+          }
+
+          const cardW = drawW + borderPx * 2;
+          const cardH = drawH + borderPx * 2;
+          const cardX = cx + Math.round((cw - cardW) / 2);
+          const cardY = cy + Math.round((ch - cardH) / 2);
+          const rad = Math.min(cornerRadius, Math.floor(cardW / 8), Math.floor(cardH / 8));
+
+          ctx.save();
+          if (addShadow) {
+            ctx.shadowColor = "rgba(25, 20, 45, 0.24)";
+            ctx.shadowBlur = Math.max(8, Math.round(Math.min(W, H) * 0.015));
+            ctx.shadowOffsetX = Math.max(3, Math.round(Math.min(W, H) * 0.004));
+            ctx.shadowOffsetY = Math.max(4, Math.round(Math.min(W, H) * 0.006));
+          }
+          roundedRectPath(ctx, cardX, cardY, cardW, cardH, rad);
+          ctx.fillStyle = borderPx > 0 ? "#ffffff" : "rgba(0,0,0,0)";
+          ctx.fill();
+          ctx.restore();
+
+          ctx.save();
+          const innerRad = Math.max(0, rad - Math.max(1, Math.floor(borderPx / 2)));
+          roundedRectPath(ctx, cardX + borderPx, cardY + borderPx, drawW, drawH, innerRad);
+          ctx.clip();
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(bmp, sx, sy, sw, sh, cardX + borderPx, cardY + borderPx, drawW, drawH);
+          ctx.restore();
+        }
+
+        loaded.forEach((x) => x.bmp.close());
+
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, mime, 0.95));
+        const filename = `${prefix}_${String(fIdx + 1).padStart(4, "0")}.${ext}`;
+        await saveBlob(blob, filename);
+
+        completedFrames++;
+        const previewUrl = URL.createObjectURL(blob);
+        recentThumbUrls.unshift(previewUrl);
+        $("latestPreviewBox").innerHTML = `<img src="${previewUrl}" alt="${filename}" onclick="openModal('${previewUrl}')" style="cursor:pointer;" />`;
+
+        const card = document.createElement("div");
+        card.className = "thumb-card";
+        card.onclick = () => openModal(previewUrl);
+        card.innerHTML = `
+          <img src="${previewUrl}" alt="${filename}" />
+          <div class="thumb-meta">
+            <span>#${completedFrames} (${loaded.length} รูป)</span>
+            <span class="swatch" style="background:${bgHex}"></span>
+          </div>
+        `;
+        $("recentGrid").prepend(card);
+        while ($("recentGrid").children.length > 12) {
+          $("recentGrid").lastElementChild.remove();
+        }
+      } else {
+        loaded.forEach((x) => x.bmp.close());
+      }
+
+      const elapsed = Math.max(0.1, (performance.now() - t0) / 1000);
+      const imgPct = ((processedImages / totalImages) * 100).toFixed(1);
+      const frmPct = ((completedFrames / totalFrames) * 100).toFixed(1);
+      const rate = processedImages / elapsed;
+      const eta = rate > 0 ? (totalImages - processedImages) / rate : 0;
+
+      $("imgProgressNums").innerHTML = `${processedImages.toLocaleString()} / ${totalImages.toLocaleString()} รูป &nbsp;<strong>${imgPct}%</strong>`;
+      $("imgProgressBar").style.width = `${imgPct}%`;
+      $("frameProgressNums").innerHTML = `${completedFrames.toLocaleString()} / ${totalFrames.toLocaleString()} เฟรม &nbsp;<strong>${frmPct}%</strong>`;
+      $("frameProgressBar").style.width = `${frmPct}%`;
+      $("statSpeed").textContent = `${rate.toFixed(1)} รูป/วิ`;
+      $("statElapsed").textContent = formatDuration(elapsed);
+      $("statEta").textContent = formatDuration(eta);
+
+      // Yield to browser UI thread so progress bars & stop button stay responsive
+      await new Promise((r) => setTimeout(r, 15));
+    }
+
+    if (cancelRequested) {
+      setHeartbeat("error", "หยุดงานแล้ว");
+      showBanner("error", `หยุดการทำงานแล้ว (สร้างไปแล้ว ${completedFrames.toLocaleString()} เฟรม)`);
+    } else {
+      setHeartbeat("ok", "เสร็จสมบูรณ์ 100%");
+      showBanner(
+        "ok",
+        `เสร็จสมบูรณ์ 100%! รวมภาพ ${processedImages.toLocaleString()} รูป เป็นภาพ 16:9 จำนวน ${completedFrames.toLocaleString()} ภาพเรียบร้อย`
+      );
+    }
+  } catch (err) {
+    setHeartbeat("error", "เกิดข้อผิดพลาด");
+    showBanner("error", `เกิดข้อผิดพลาด: ${err.message || err}`);
+  } finally {
+    isRunning = false;
+    $("startBtn").classList.remove("hidden");
+    $("cancelBtn").classList.add("hidden");
+  }
+}
+
+window.openModal = function (url) {
+  $("modalImg").src = url;
+  $("previewModal").classList.remove("hidden");
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+  updateBrowserTelemetry();
+  setInterval(updateBrowserTelemetry, 1000);
+
+  const dz = $("dropZone");
+  dz.addEventListener("click", () => $("fileInput").click());
+  $("pickFilesBtn").addEventListener("click", () => $("fileInput").click());
+  $("pickFolderBtn").addEventListener("click", () => $("folderInput").click());
+  $("clearFilesBtn").addEventListener("click", clearFiles);
+
+  $("fileInput").addEventListener("change", (e) => { if (e.target.files?.length) addInputFiles(e.target.files); });
+  $("folderInput").addEventListener("change", (e) => { if (e.target.files?.length) addInputFiles(e.target.files); });
+
+  dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
+  dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+  dz.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dz.classList.remove("dragover");
+    if (e.dataTransfer?.files?.length) addInputFiles(e.dataTransfer.files);
+  });
+
+  $("pickOutputBtn").addEventListener("click", pickOutputDirectory);
+  $("startBtn").addEventListener("click", startJob);
+  $("cancelBtn").addEventListener("click", () => { cancelRequested = true; });
+  $("previewModal").addEventListener("click", () => $("previewModal").classList.add("hidden"));
+});

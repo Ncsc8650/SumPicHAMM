@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SumPic Studio Web — สุ่มรวมภาพ 16:9 พื้นหลังพาสเทล</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">16:9</div>
+      <div>
+        <h1>SumPic Studio (Web)</h1>
+        <p>สุ่มรวมภาพจำนวนมากลงกรอบ 16:9 พื้นหลังพาสเทลแบบอิสระ ทำงานบนเบราว์เซอร์ 100%</p>
+      </div>
+    </div>
+
+    <div class="telemetry-strip">
+      <div class="metric-pill">
+        <div class="metric-head"><span>Browser CPU / Loop</span><strong id="cpuPct">ปกติ</strong></div>
+        <div class="mini-bar"><div class="mini-fill" id="cpuBar"></div></div>
+        <div class="metric-sub" id="cpuSub">-</div>
+      </div>
+
+      <div class="metric-pill">
+        <div class="metric-head"><span>Browser RAM (Heap)</span><strong id="ramPct">-</strong></div>
+        <div class="mini-bar"><div class="mini-fill" id="ramBar"></div></div>
+        <div class="metric-sub" id="ramSub">-</div>
+      </div>
+
+      <div class="metric-pill">
+        <div class="metric-head"><span>Storage Quota</span><strong id="diskPct">-</strong></div>
+        <div class="mini-bar"><div class="mini-fill" id="diskBar"></div></div>
+        <div class="metric-sub" id="diskSub">-</div>
+      </div>
+
+      <div class="heartbeat-pill">
+        <span class="dot" id="heartbeatDot"></span>
+        <span id="heartbeatText">พร้อมทำงาน</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section>
+      <div class="card">
+        <h2 class="card-title">1. ภาพต้นทาง (รองรับ 500 – 1,000+ รูป)</h2>
+        <div class="drop-zone" id="dropZone">
+          <strong>คลิกหรือลากภาพจำนวนมากมาวางที่นี่</strong>
+          <p>รองรับ .jpg, .png, .webp, .bmp (ประมวลผลในเครื่อง ไม่ส่งไฟล์ออกนอกเครื่อง)</p>
+          <input type="file" id="fileInput" multiple accept="image/*" class="hidden" />
+          <input type="file" id="folderInput" webkitdirectory directory multiple class="hidden" />
+        </div>
+        <div class="input-row" style="margin-top: 10px;">
+          <button class="btn" id="pickFilesBtn" type="button" style="flex:1;">เลือกหลายไฟล์</button>
+          <button class="btn" id="pickFolderBtn" type="button" style="flex:1;">เลือกทั้งโฟลเดอร์</button>
+          <button class="btn" id="clearFilesBtn" type="button">ล้างคิว</button>
+        </div>
+        <div class="count-badge">
+          <span>ภาพที่พร้อมรวมทั้งหมด</span>
+          <strong id="sourceCountText">0 รูป</strong>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">2. รูปแบบกรอบ 16:9 & พื้นหลังพาสเทล</h2>
+        <div class="grid-2">
+          <div class="field">
+            <label for="layoutStyle">สไตล์การจัดวางภาพ</label>
+            <select id="layoutStyle">
+              <option value="freeform" selected>อิสระตามสัดส่วนภาพ (แนวตั้ง/แนวนอนเต็มกรอบ)</option>
+              <option value="grid">ตารางสี่เหลี่ยมสมมาตร (Grid)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="perFrameMode">จำนวนภาพต่อ 1 กรอบ</label>
+            <select id="perFrameMode">
+              <option value="freeform_3_9" selected>อิสระคละ 3 – 9 รูป (แนะนำ)</option>
+              <option value="freeform_3_6">อิสระคละ 3 – 6 รูป (ภาพใหญ่คมชัดมาก)</option>
+              <option value="random_4_9">สุ่มคละ 4 หรือ 9 รูป</option>
+              <option value="random_4_6_9">สุ่มคละ 4 / 6 / 9 รูป</option>
+              <option value="3">3 รูป</option>
+              <option value="4">4 รูป</option>
+              <option value="6">6 รูป</option>
+              <option value="9">9 รูป</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="resolution">ขนาดสเกล 16:9</label>
+            <select id="resolution">
+              <option value="1080p" selected>1920 × 1080 (Full HD 16:9)</option>
+              <option value="1440p">2560 × 1440 (2K QHD 16:9)</option>
+              <option value="4k">3840 × 2160 (4K UHD 16:9)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="bgStyle">แบ็คกราวน์พาสเทล (สุ่ม)</label>
+            <select id="bgStyle">
+              <option value="pastel_random" selected>สุ่มสีพื้นพาสเทลล้วน</option>
+              <option value="pastel_gradient">สุ่มไล่เฉดพาสเทลนุ่มๆ</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="fitMode">การแสดงภาพ</label>
+            <select id="fitMode">
+              <option value="contain" selected>เห็นภาพเต็มทั้งหมด (ไม่ตัดภาพ)</option>
+              <option value="cover">เต็มช่องกรอบ (ครอปบางส่วน)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="outputFormat">ไฟล์ผลลัพธ์</label>
+            <select id="outputFormat">
+              <option value="png" selected>PNG (คมชัดสูงสุด)</option>
+              <option value="jpg">JPG 95% (ไฟล์เล็ก/เร็วกว่า)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="checks">
+          <label class="check-item">
+            <input type="checkbox" id="optBorder" checked />
+            <span>กรอบขาว + มุมมน</span>
+          </label>
+          <label class="check-item">
+            <input type="checkbox" id="optShadow" checked />
+            <span>เงานุ่มใต้ภาพ</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">3. โฟลเดอร์ปลายทาง (Save Directory)</h2>
+        <div class="input-row">
+          <input type="text" id="outputDirDisplay" readonly value="ยังไม่เลือก (คลิกเลือกโฟลเดอร์ปลายทาง — Chrome/Edge)" />
+          <button class="btn" id="pickOutputBtn" type="button">เลือกโฟลเดอร์...</button>
+        </div>
+        <div class="count-badge" style="margin-top:8px;">
+          <span>โหมดบันทึกไฟล์</span>
+          <strong id="saveModeText">ดาวน์โหลดอัตโนมัติ (แนะนำให้เลือกโฟลเดอร์ปลายทาง)</strong>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" id="startBtn" type="button">▶ เริ่มสุ่มรวมภาพ 16:9 จนครบ 100%</button>
+      <button class="btn btn-danger hidden" id="cancelBtn" type="button" style="margin-top: 8px;">■ หยุดการทำงาน</button>
+    </section>
+
+    <section>
+      <div class="status-banner" id="statusBanner"></div>
+
+      <div class="card">
+        <h2 class="card-title">ความคืบหน้าการทำงานแบบเรียลไทม์</h2>
+
+        <div class="progress-block">
+          <div class="progress-header">
+            <span class="progress-label">ดำเนินการจากภาพต้นฉบับทั้งหมด</span>
+            <span class="progress-nums" id="imgProgressNums">0 / 0 รูป &nbsp;<strong>0.0%</strong></span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" id="imgProgressBar"></div></div>
+        </div>
+
+        <div class="progress-block">
+          <div class="progress-header">
+            <span class="progress-label">สร้างภาพรวม 16:9 เสร็จแล้ว</span>
+            <span class="progress-nums" id="frameProgressNums">0 / 0 เฟรม &nbsp;<strong>0.0%</strong></span>
+          </div>
+          <div class="progress-track"><div class="progress-fill frames" id="frameProgressBar"></div></div>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat-box"><div class="k">ความเร็ว</div><div class="v" id="statSpeed">-</div></div>
+          <div class="stat-box"><div class="k">เวลาที่ใช้ไป</div><div class="v" id="statElapsed">-</div></div>
+          <div class="stat-box"><div class="k">คาดว่าเหลือเวลา</div><div class="v" id="statEta">-</div></div>
+          <div class="stat-box"><div class="k">กำลังประมวลผลไฟล์</div><div class="v" id="statCurrent">-</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">ภาพ 16:9 ล่าสุดที่สร้างเสร็จ</h2>
+        <div class="preview-stage" id="latestPreviewBox">
+          <div class="preview-empty">ภาพตัวอย่าง 16:9 ล่าสุดจะแสดงที่นี่ทันทีระหว่างทำงาน</div>
+        </div>
+        <div class="recent-grid" id="recentGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal hidden" id="previewModal">
+    <img id="modalImg" src="" alt="Full 16:9 Preview" />
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
