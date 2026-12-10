@@ -9,10 +9,10 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="brand-badge">16:9</div>
+      <div class="brand-badge" id="brandBadge">ALL</div>
       <div>
         <h1>SumPic Studio</h1>
-        <p>สุ่มรวมภาพจำนวนมากลงกรอบ 16:9 พื้นหลังพาสเทลอัตโนมัติ</p>
+        <p>สุ่มรวมภาพจำนวนมากลงกรอบหลายอัตราส่วน พื้นหลังพาสเทลอัตโนมัติ</p>
       </div>
     </div>
 
@@ -84,8 +84,33 @@
       </div>
 
       <div class="card">
-        <h2 class="card-title">2. รูปแบบกรอบ 16:9 & พื้นหลังพาสเทล</h2>
+        <h2 class="card-title">2. รูปแบบกรอบ, อัตราส่วน &amp; พื้นหลังพาสเทล</h2>
         <div class="grid-2">
+          <div class="field">
+            <label for="aspectRatio">อัตราส่วนกรอบภาพ</label>
+            <select id="aspectRatio">
+              <option value="16:9" selected>16:9 (แนวนอนจอกว้าง / YouTube)</option>
+              <option value="9:16">9:16 (แนวตั้งเต็มจอ / Reels / TikTok)</option>
+              <option value="4:3">4:3 (แนวนอนคลาสสิก)</option>
+              <option value="3:4">3:4 (แนวตั้งมาตรฐาน)</option>
+              <option value="1:1">1:1 (สี่เหลี่ยมจัตุรัส / IG)</option>
+              <option value="4:5">4:5 (แนวตั้งโซเชียล / IG Portrait)</option>
+              <option value="3:2">3:2 (กล้อง DSLR แนวนอน)</option>
+              <option value="2:3">2:3 (กล้อง DSLR แนวตั้ง)</option>
+              <option value="21:9">21:9 (อัลตร้าไวด์ Cinema)</option>
+              <option value="random_mix">สุ่มคละหลายอัตราส่วน (Mix)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="resolution">ระดับความคมชัด</label>
+            <select id="resolution">
+              <option value="1080p" selected>มาตรฐาน HD (คมชัด-เร็ว)</option>
+              <option value="1440p">2K QHD (ชัดสูง)</option>
+              <option value="4k">4K UHD (ชัดสูงสุด)</option>
+            </select>
+          </div>
+
           <div class="field">
             <label for="layoutStyle">สไตล์การจัดวางภาพ</label>
             <select id="layoutStyle">
@@ -105,15 +130,6 @@
               <option value="4">4 รูป</option>
               <option value="6">6 รูป</option>
               <option value="9">9 รูป</option>
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="resolution">ขนาดสเกล 16:9</label>
-            <select id="resolution">
-              <option value="1080p" selected>1920 × 1080 (Full HD 16:9)</option>
-              <option value="1440p">2560 × 1440 (2K QHD 16:9)</option>
-              <option value="4k">3840 × 2160 (4K UHD 16:9)</option>
             </select>
           </div>
 
@@ -140,15 +156,15 @@
               <option value="jpg">JPG 95% (ไฟล์เล็ก/เร็วกว่า)</option>
             </select>
           </div>
-        </div>
 
-        <div class="field" style="margin-top: 2px;">
-          <label for="workers">ความเร็วประมวลผล (Threads)</label>
-          <select id="workers">
-            <option value="2">2 เธรด (เบาเครื่อง)</option>
-            <option value="4" selected>4 เธรด (สมดุล - แนะนำ)</option>
-            <option value="6">6 เธรด (เร็วสูง)</option>
-          </select>
+          <div class="field">
+            <label for="workers">ความเร็วประมวลผล (Threads)</label>
+            <select id="workers">
+              <option value="2">2 เธรด (เบาเครื่อง)</option>
+              <option value="4" selected>4 เธรด (สมดุล - แนะนำ)</option>
+              <option value="6">6 เธรด (เร็วสูง)</option>
+            </select>
+          </div>
         </div>
 
         <div class="checks">
@@ -176,7 +192,7 @@
         </div>
       </div>
 
-      <button class="btn btn-primary" id="startBtn" type="button">▶ เริ่มสุ่มรวมภาพ 16:9 จนครบ 100%</button>
+      <button class="btn btn-primary" id="startBtn" type="button">▶ เริ่มสุ่มรวมภาพจนครบ 100%</button>
       <button class="btn btn-danger hidden" id="cancelBtn" type="button" style="margin-top: 8px;">■ หยุดการทำงาน</button>
     </section>
 
@@ -199,7 +215,7 @@
 
         <div class="progress-block">
           <div class="progress-header">
-            <span class="progress-label">สร้างภาพรวม 16:9 เสร็จแล้ว</span>
+            <span class="progress-label">สร้างภาพรวมเสร็จแล้ว</span>
             <span class="progress-nums" id="frameProgressNums">0 / 0 เฟรม &nbsp;<strong>0.0%</strong></span>
           </div>
           <div class="progress-track">
@@ -228,9 +244,9 @@
       </div>
 
       <div class="card">
-        <h2 class="card-title">ภาพ 16:9 ล่าสุดที่สร้างเสร็จ</h2>
+        <h2 class="card-title">ภาพล่าสุดที่สร้างเสร็จ</h2>
         <div class="preview-stage" id="latestPreviewBox">
-          <div class="preview-empty">ภาพตัวอย่าง 16:9 ล่าสุดจะแสดงที่นี่ทันทีระหว่างทำงาน</div>
+          <div class="preview-empty">ภาพตัวอย่างล่าสุดจะแสดงที่นี่ทันทีระหว่างทำงาน</div>
         </div>
         <div class="recent-grid" id="recentGrid"></div>
       </div>

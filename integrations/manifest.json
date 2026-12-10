@@ -1,7 +1,7 @@
 {
   "service": "sumpic_studio",
   "name": "SumPic Studio",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "port": 8775,
   "base_url": "http://127.0.0.1:8775",
   "endpoints": {
@@ -19,7 +19,11 @@
     "job_status": "/api/jobs/status",
     "preview": "/api/preview"
   },
+  "supported_aspect_ratios": [
+    "16:9", "9:16", "4:3", "3:4", "1:1", "4:5", "3:2", "2:3", "21:9", "random_mix"
+  ],
   "defaults": {
+    "aspect_ratio": "16:9",
     "layout_style": "freeform",
     "per_frame_mode": "freeform_3_9",
     "resolution": "1080p",

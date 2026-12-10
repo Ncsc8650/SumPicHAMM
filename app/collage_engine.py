@@ -81,26 +81,28 @@ def create_pastel_background(
     return bg, c1
 
 
-def compute_grid_rows(n: int) -> List[int]:
-    """Return images-per-row distribution for classic symmetric grid mode."""
-    mapping = {
-        1: [1],
-        2: [2],
-        3: [3],
-        4: [2, 2],
-        5: [3, 2],
-        6: [3, 3],
-        7: [4, 3],
-        8: [4, 4],
-        9: [3, 3, 3],
-        10: [4, 3, 3],
-        11: [4, 4, 3],
-        12: [4, 4, 4],
-    }
-    if n in mapping:
-        return mapping[n]
-    cols = max(1, math.ceil(math.sqrt(n * (16 / 9) * 0.75)))
-    rows = math.ceil(n / cols)
+def compute_grid_rows(n: int, target_ar: float = 16 / 9) -> List[int]:
+    """Return images-per-row distribution adapted to the canvas aspect ratio."""
+    if 1.4 <= target_ar <= 2.1:
+        mapping = {
+            1: [1], 2: [2], 3: [3], 4: [2, 2], 5: [3, 2],
+            6: [3, 3], 7: [4, 3], 8: [4, 4], 9: [3, 3, 3],
+            10: [4, 3, 3], 11: [4, 4, 3], 12: [4, 4, 4],
+        }
+        if n in mapping:
+            return mapping[n]
+    elif target_ar < 0.78:
+        # Tall vertical canvas (9:16, 2:3, 3:4): prefer more rows than columns
+        mapping_tall = {
+            1: [1], 2: [1, 1], 3: [1, 1, 1], 4: [2, 2], 5: [2, 2, 1],
+            6: [2, 2, 2], 7: [2, 3, 2], 8: [2, 2, 2, 2], 9: [3, 3, 3],
+        }
+        if n in mapping_tall:
+            return mapping_tall[n]
+
+    cols = max(1, round(math.sqrt(n * max(0.35, target_ar))))
+    cols = min(n, cols)
+    rows = max(1, math.ceil(n / cols))
     dist: List[int] = []
     remaining = n
     for r in range(rows):
@@ -138,27 +140,29 @@ def _col_node(indices: List[int], aspects: List[float]) -> BSPNode:
     return node
 
 
-def _random_bsp(indices: List[int], aspects: List[float], rng: random.Random) -> BSPNode:
+def _random_bsp(indices: List[int], aspects: List[float], rng: random.Random, target_ar: float = 1.78) -> BSPNode:
     n = len(indices)
     if n == 1:
         return _make_leaf(indices[0], aspects[indices[0]])
     if n == 2:
         a, b = _make_leaf(indices[0], aspects[indices[0]]), _make_leaf(indices[1], aspects[indices[1]])
-        # Prefer horizontal for two portraits, or pick random with bias
+        if target_ar < 0.85:
+            # Tall canvas: prefer vertical stacking unless both are very tall
+            return _combine_v(a, b) if rng.random() < 0.75 else _combine_h(a, b)
         if aspects[indices[0]] < 0.95 and aspects[indices[1]] < 0.95:
             return _combine_h(a, b) if rng.random() < 0.85 else _combine_v(a, b)
         return _combine_h(a, b) if rng.random() < 0.55 else _combine_v(a, b)
 
     split_at = rng.randint(1, n - 1)
-    left_node = _random_bsp(indices[:split_at], aspects, rng)
-    right_node = _random_bsp(indices[split_at:], aspects, rng)
-    # Bias split direction to steer combined aspect ratio closer to 16:9 (~1.78)
+    left_node = _random_bsp(indices[:split_at], aspects, rng, target_ar)
+    right_node = _random_bsp(indices[split_at:], aspects, rng, target_ar)
+    # Bias split direction to steer combined aspect ratio closer to target_ar
     ar_h = left_node.ideal_ar + right_node.ideal_ar
     ar_v = 1.0 / ((1.0 / max(0.2, left_node.ideal_ar)) + (1.0 / max(0.2, right_node.ideal_ar)))
-    if abs(ar_h - 1.78) < abs(ar_v - 1.78) - 0.15:
-        return _combine_h(left_node, right_node) if rng.random() < 0.8 else _combine_v(left_node, right_node)
-    if abs(ar_v - 1.78) < abs(ar_h - 1.78) - 0.15:
-        return _combine_v(left_node, right_node) if rng.random() < 0.8 else _combine_h(left_node, right_node)
+    if abs(ar_h - target_ar) < abs(ar_v - target_ar) - 0.12:
+        return _combine_h(left_node, right_node) if rng.random() < 0.82 else _combine_v(left_node, right_node)
+    if abs(ar_v - target_ar) < abs(ar_h - target_ar) - 0.12:
+        return _combine_v(left_node, right_node) if rng.random() < 0.82 else _combine_h(left_node, right_node)
     return _combine_h(left_node, right_node) if rng.random() < 0.5 else _combine_v(left_node, right_node)
 
 
@@ -244,26 +248,33 @@ def build_freeform_slots(
     if n == 1:
         return [(0, usable_x, usable_y, usable_w, usable_h)]
 
+    target_ar = usable_w / max(1, usable_h)
     candidates: List[BSPNode] = []
     base_indices = list(range(n))
 
-    # 1. Single horizontal row (ideal for 2-4 portraits side-by-side!)
+    # 1. Single horizontal row (great for wide canvases) or single column (great for tall 9:16!)
     if n <= 4:
         candidates.append(_row_node(base_indices, aspects))
+        candidates.append(_col_node(base_indices, aspects))
 
     # 2. Classic asymmetric portrait+landscape combos for 3-5 images
     portraits = [i for i, a in enumerate(aspects) if a < 0.92]
     non_portraits = [i for i, a in enumerate(aspects) if a >= 0.92]
     if portraits and non_portraits:
-        # Put a portrait full-height on left OR right, and stack/arrange others beside it
         p0 = portraits[0]
         rest = [i for i in base_indices if i != p0]
         if len(rest) == 2:
             candidates.append(_combine_h(_make_leaf(p0, aspects[p0]), _col_node(rest, aspects)))
             candidates.append(_combine_h(_col_node(rest, aspects), _make_leaf(p0, aspects[p0])))
         elif len(rest) >= 3:
-            candidates.append(_combine_h(_make_leaf(p0, aspects[p0]), _random_bsp(rest, aspects, rng)))
-            candidates.append(_combine_h(_random_bsp(rest, aspects, rng), _make_leaf(p0, aspects[p0])))
+            candidates.append(_combine_h(_make_leaf(p0, aspects[p0]), _random_bsp(rest, aspects, rng, target_ar)))
+            candidates.append(_combine_h(_random_bsp(rest, aspects, rng, target_ar), _make_leaf(p0, aspects[p0])))
+        # On tall canvases, also try wide landscape top/bottom + portraits side-by-side
+        l0 = non_portraits[0]
+        rest_l = [i for i in base_indices if i != l0]
+        if len(rest_l) >= 2:
+            candidates.append(_combine_v(_make_leaf(l0, aspects[l0]), _row_node(rest_l, aspects)))
+            candidates.append(_combine_v(_row_node(rest_l, aspects), _make_leaf(l0, aspects[l0])))
 
     # 3. 2-row justified splits (split images into 2 rows)
     if n >= 3:
@@ -283,11 +294,11 @@ def build_freeform_slots(
             top2 = _combine_v(_row_node(perm[:c1], aspects), _row_node(perm[c1:c2], aspects))
             candidates.append(_combine_v(top2, _row_node(perm[c2:], aspects)))
 
-    # 5. Randomized aspect-aware BSP trees
+    # 5. Randomized aspect-aware BSP trees steered to target_ar
     for _ in range(60):
         perm = base_indices[:]
         rng.shuffle(perm)
-        candidates.append(_random_bsp(perm, aspects, rng))
+        candidates.append(_random_bsp(perm, aspects, rng, target_ar))
 
     canvas_area = float(usable_w * usable_h)
     scored: List[Tuple[float, List[Tuple[int, int, int, int, int]]]] = []
@@ -316,7 +327,7 @@ def build_grid_slots(
     """Classic symmetric centered-row grid layout."""
     if n <= 0:
         return []
-    row_counts = compute_grid_rows(n)
+    row_counts = compute_grid_rows(n, usable_w / max(1, usable_h))
     num_rows = len(row_counts)
     cell_h = max(32, (usable_h - gap * max(0, num_rows - 1)) // num_rows)
 

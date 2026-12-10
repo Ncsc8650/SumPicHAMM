@@ -57,6 +57,7 @@ class StartJobRequest(BaseModel):
     include_subfolders: bool = True
     per_frame_mode: str = "freeform_3_9"
     layout_style: str = "freeform"
+    aspect_ratio: str = "16:9"
     resolution: str = "1080p"
     bg_style: str = "pastel_random"
     fit_mode: str = "contain"
@@ -219,6 +220,7 @@ def start_job(req: StartJobRequest):
             include_subfolders=req.include_subfolders,
             per_frame_mode=req.per_frame_mode,
             layout_style=req.layout_style,
+            aspect_ratio=req.aspect_ratio,
             resolution=req.resolution,
             bg_style=req.bg_style,
             fit_mode=req.fit_mode,

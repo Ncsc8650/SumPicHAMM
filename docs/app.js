@@ -1,11 +1,23 @@
 const $ = (id) => document.getElementById(id);
 
 const VALID_EXT = [".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"];
-const RES_PRESETS = {
-  "1080p": [1920, 1080],
-  "1440p": [2560, 1440],
-  "4k": [3840, 2160],
+const ASPECT_PRESETS = {
+  "16:9": { "1080p": [1920, 1080], "1440p": [2560, 1440], "4k": [3840, 2160] },
+  "9:16": { "1080p": [1080, 1920], "1440p": [1440, 2560], "4k": [2160, 3840] },
+  "4:3": { "1080p": [1600, 1200], "1440p": [2160, 1620], "4k": [3200, 2400] },
+  "3:4": { "1080p": [1200, 1600], "1440p": [1620, 2160], "4k": [2400, 3200] },
+  "1:1": { "1080p": [1440, 1440], "1440p": [1920, 1920], "4k": [2880, 2880] },
+  "4:5": { "1080p": [1280, 1600], "1440p": [1600, 2000], "4k": [2400, 3000] },
+  "3:2": { "1080p": [1800, 1200], "1440p": [2400, 1600], "4k": [3600, 2400] },
+  "2:3": { "1080p": [1200, 1800], "1440p": [1600, 2400], "4k": [2400, 3600] },
+  "21:9": { "1080p": [2520, 1080], "1440p": [3360, 1440], "4k": [5040, 2160] },
 };
+const MIX_ASPECT_POOL = ["16:9", "9:16", "4:3", "3:4", "1:1", "4:5", "3:2", "2:3"];
+function resolveCanvasSize(aspectRatio, resolution) {
+  const tier = ["1080p", "1440p", "4k"].includes(resolution) ? resolution : "1080p";
+  const table = ASPECT_PRESETS[aspectRatio] || ASPECT_PRESETS["16:9"];
+  return table[tier];
+}
 const CURATED_PASTELS = [
   [252, 228, 236], [227, 242, 253], [232, 245, 233], [243, 229, 245],
   [255, 243, 224], [255, 249, 196], [224, 247, 250], [251, 233, 231],
@@ -391,24 +403,27 @@ function colNode(indices, aspects) {
   for (let i = 1; i < indices.length; i++) n = combineV(n, makeLeaf(indices[i], aspects[indices[i]]));
   return n;
 }
-function randomBsp(indices, aspects) {
+function randomBsp(indices, aspects, targetAr = 1.78) {
   const n = indices.length;
   if (n === 1) return makeLeaf(indices[0], aspects[indices[0]]);
   if (n === 2) {
     const a = makeLeaf(indices[0], aspects[indices[0]]);
     const b = makeLeaf(indices[1], aspects[indices[1]]);
+    if (targetAr < 0.85) {
+      return Math.random() < 0.75 ? combineV(a, b) : combineH(a, b);
+    }
     if (aspects[indices[0]] < 0.95 && aspects[indices[1]] < 0.95) {
       return Math.random() < 0.85 ? combineH(a, b) : combineV(a, b);
     }
     return Math.random() < 0.55 ? combineH(a, b) : combineV(a, b);
   }
   const splitAt = 1 + Math.floor(Math.random() * (n - 1));
-  const L = randomBsp(indices.slice(0, splitAt), aspects);
-  const R = randomBsp(indices.slice(splitAt), aspects);
+  const L = randomBsp(indices.slice(0, splitAt), aspects, targetAr);
+  const R = randomBsp(indices.slice(splitAt), aspects, targetAr);
   const arH = L.idealAr + R.idealAr;
   const arV = 1 / (1 / Math.max(0.2, L.idealAr) + 1 / Math.max(0.2, R.idealAr));
-  if (Math.abs(arH - 1.78) < Math.abs(arV - 1.78) - 0.15) return Math.random() < 0.8 ? combineH(L, R) : combineV(L, R);
-  if (Math.abs(arV - 1.78) < Math.abs(arH - 1.78) - 0.15) return Math.random() < 0.8 ? combineV(L, R) : combineH(L, R);
+  if (Math.abs(arH - targetAr) < Math.abs(arV - targetAr) - 0.12) return Math.random() < 0.82 ? combineH(L, R) : combineV(L, R);
+  if (Math.abs(arV - targetAr) < Math.abs(arH - targetAr) - 0.12) return Math.random() < 0.82 ? combineV(L, R) : combineH(L, R);
   return Math.random() < 0.5 ? combineH(L, R) : combineV(L, R);
 }
 
@@ -461,10 +476,14 @@ function scoreRects(rects, aspects, canvasArea, fitMode) {
 function buildFreeformSlots(aspects, ux, uy, uw, uh, gap, fitMode) {
   const n = aspects.length;
   if (n === 1) return [[0, ux, uy, uw, uh]];
+  const targetAr = uw / Math.max(1, uh);
   const candidates = [];
   const base = Array.from({ length: n }, (_, i) => i);
 
-  if (n <= 4) candidates.push(rowNode(base, aspects));
+  if (n <= 4) {
+    candidates.push(rowNode(base, aspects));
+    candidates.push(colNode(base, aspects));
+  }
   const portraits = base.filter((i) => aspects[i] < 0.92);
   const nonPortraits = base.filter((i) => aspects[i] >= 0.92);
   if (portraits.length && nonPortraits.length) {
@@ -474,8 +493,14 @@ function buildFreeformSlots(aspects, ux, uy, uw, uh, gap, fitMode) {
       candidates.push(combineH(makeLeaf(p0, aspects[p0]), colNode(rest, aspects)));
       candidates.push(combineH(colNode(rest, aspects), makeLeaf(p0, aspects[p0])));
     } else if (rest.length >= 3) {
-      candidates.push(combineH(makeLeaf(p0, aspects[p0]), randomBsp(rest, aspects)));
-      candidates.push(combineH(randomBsp(rest, aspects), makeLeaf(p0, aspects[p0])));
+      candidates.push(combineH(makeLeaf(p0, aspects[p0]), randomBsp(rest, aspects, targetAr)));
+      candidates.push(combineH(randomBsp(rest, aspects, targetAr), makeLeaf(p0, aspects[p0])));
+    }
+    const l0 = nonPortraits[0];
+    const restL = base.filter((i) => i !== l0);
+    if (restL.length >= 2) {
+      candidates.push(combineV(makeLeaf(l0, aspects[l0]), rowNode(restL, aspects)));
+      candidates.push(combineV(rowNode(restL, aspects), makeLeaf(l0, aspects[l0])));
     }
   }
   if (n >= 3) {
@@ -495,7 +520,7 @@ function buildFreeformSlots(aspects, ux, uy, uw, uh, gap, fitMode) {
   }
   for (let k = 0; k < 60; k++) {
     const perm = base.slice(); shuffleArray(perm);
-    candidates.push(randomBsp(perm, aspects));
+    candidates.push(randomBsp(perm, aspects, targetAr));
   }
 
   const canvasArea = uw * uh;
@@ -511,11 +536,13 @@ function buildFreeformSlots(aspects, ux, uy, uw, uh, gap, fitMode) {
 }
 
 function buildGridSlots(n, ux, uy, uw, uh, gap) {
-  const fixed = { 1:[1], 2:[2], 3:[3], 4:[2,2], 5:[3,2], 6:[3,3], 7:[4,3], 8:[4,4], 9:[3,3,3] };
-  let rows = fixed[n];
+  const targetAr = uw / Math.max(1, uh);
+  const fixedWide = { 1:[1], 2:[2], 3:[3], 4:[2,2], 5:[3,2], 6:[3,3], 7:[4,3], 8:[4,4], 9:[3,3,3] };
+  const fixedTall = { 1:[1], 2:[1,1], 3:[1,1,1], 4:[2,2], 5:[2,2,1], 6:[2,2,2], 7:[2,3,2], 8:[2,2,2,2], 9:[3,3,3] };
+  let rows = targetAr >= 1.35 ? fixedWide[n] : (targetAr < 0.8 ? fixedTall[n] : null);
   if (!rows) {
-    const cols = Math.max(1, Math.ceil(Math.sqrt(n * (16 / 9) * 0.75)));
-    const numR = Math.ceil(n / cols);
+    const cols = Math.min(n, Math.max(1, Math.round(Math.sqrt(n * Math.max(0.35, targetAr)))));
+    const numR = Math.max(1, Math.ceil(n / cols));
     rows = [];
     let rem = n;
     for (let r = 0; r < numR; r++) {
@@ -629,7 +656,8 @@ async function startJob() {
   if (lastZipUrl) { URL.revokeObjectURL(lastZipUrl); lastZipUrl = null; }
   $("recentGrid").innerHTML = "";
 
-  const [W, H] = RES_PRESETS[$("resolution").value] || [1920, 1080];
+  const aspectRatioSetting = $("aspectRatio").value;
+  const resolutionSetting = $("resolution").value;
   const layoutStyle = $("layoutStyle").value;
   const perFrameMode = $("perFrameMode").value;
   const bgStyle = $("bgStyle").value;
@@ -650,17 +678,7 @@ async function startJob() {
   const t0 = performance.now();
 
   const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
   const ctx = canvas.getContext("2d");
-
-  const marginX = Math.round(W * 0.026);
-  const marginY = Math.round(H * 0.030);
-  const usableW = W - 2 * marginX;
-  const usableH = H - 2 * marginY;
-  const gap = Math.round(Math.min(W, H) * 0.016);
-  const borderPx = addBorder ? Math.max(2, Math.round(Math.min(W, H) * 0.004)) : 0;
-  const cornerRadius = Math.max(8, Math.round(Math.min(W, H) * 0.013));
   const ext = fmt === "jpg" ? "jpg" : "png";
   const mime = fmt === "jpg" ? "image/jpeg" : "image/png";
   const prefix = `sumpic_${new Date().toISOString().replace(/[-:T]/g, "").slice(0, 15)}`;
@@ -668,6 +686,22 @@ async function startJob() {
   try {
     for (let fIdx = 0; fIdx < totalFrames; fIdx++) {
       if (cancelRequested) break;
+      const frameAr =
+        aspectRatioSetting === "random_mix"
+          ? MIX_ASPECT_POOL[Math.floor(Math.random() * MIX_ASPECT_POOL.length)]
+          : aspectRatioSetting;
+      const [W, H] = resolveCanvasSize(frameAr, resolutionSetting);
+      canvas.width = W;
+      canvas.height = H;
+
+      const marginX = Math.round(W * 0.026);
+      const marginY = Math.round(H * 0.030);
+      const usableW = W - 2 * marginX;
+      const usableH = H - 2 * marginY;
+      const gap = Math.round(Math.min(W, H) * 0.016);
+      const borderPx = addBorder ? Math.max(2, Math.round(Math.min(W, H) * 0.004)) : 0;
+      const cornerRadius = Math.max(8, Math.round(Math.min(W, H) * 0.013));
+
       const batch = batches[fIdx];
       const loaded = [];
       for (const file of batch) {
@@ -769,7 +803,7 @@ async function startJob() {
         card.innerHTML = `
           <img src="${previewUrl}" alt="${filename}" />
           <div class="thumb-meta">
-            <span>#${completedFrames} (${loaded.length} รูป)</span>
+            <span>#${completedFrames} (${loaded.length} รูป · ${frameAr})</span>
             <span class="swatch" style="background:${bgHex}"></span>
           </div>
         `;
@@ -809,8 +843,8 @@ async function startJob() {
     } else {
       setHeartbeat("ok", "เสร็จสมบูรณ์ 100%");
       const msg = outputDirHandle
-        ? `เสร็จสมบูรณ์ 100%! รวมภาพ ${processedImages.toLocaleString()} รูป เป็นภาพ 16:9 จำนวน ${completedFrames.toLocaleString()} ภาพ บันทึกลงโฟลเดอร์ "${outputDirHandle.name}" เรียบร้อย`
-        : `เสร็จสมบูรณ์ 100%! รวมภาพ ${processedImages.toLocaleString()} รูป เป็นภาพ 16:9 จำนวน ${completedFrames.toLocaleString()} ภาพ — กดปุ่มดาวน์โหลด .ZIP ด้านซ้าย หรือแตะที่รูปเพื่อบันทึกได้ทันที`;
+        ? `เสร็จสมบูรณ์ 100%! รวมภาพ ${processedImages.toLocaleString()} รูป เป็นภาพสำเร็จ ${completedFrames.toLocaleString()} ภาพ บันทึกลงโฟลเดอร์ "${outputDirHandle.name}" เรียบร้อย`
+        : `เสร็จสมบูรณ์ 100%! รวมภาพ ${processedImages.toLocaleString()} รูป เป็นภาพสำเร็จ ${completedFrames.toLocaleString()} ภาพ — กดปุ่มดาวน์โหลด .ZIP หรือแตะที่รูปเพื่อบันทึกได้ทันที`;
       showBanner("ok", msg);
       // Auto-trigger single ZIP download on finish when no folder handle was selected
       if (!outputDirHandle && generatedOutputs.length > 0) {

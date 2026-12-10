@@ -9,7 +9,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .collage_engine import render_collage_frame
-from .config import DEFAULT_OUTPUT_DIR, RESOLUTION_PRESETS, SUPPORTED_EXTENSIONS
+from .config import (
+    DEFAULT_OUTPUT_DIR,
+    MIX_ASPECT_POOL,
+    SUPPORTED_EXTENSIONS,
+    resolve_canvas_size,
+)
 
 
 def scan_images_in_folder(folder: Path, include_subfolders: bool = True) -> List[Path]:
@@ -150,6 +155,7 @@ class CollageJobManager:
         include_subfolders: bool = True,
         per_frame_mode: str = "freeform_3_9",
         layout_style: str = "freeform",
+        aspect_ratio: str = "16:9",
         resolution: str = "1080p",
         bg_style: str = "pastel_random",
         fit_mode: str = "contain",
@@ -169,7 +175,7 @@ class CollageJobManager:
             raise ValueError(f"ไม่พบโฟลเดอร์ต้นทาง: {src_path}")
 
         out_path.mkdir(parents=True, exist_ok=True)
-        canvas_size = RESOLUTION_PRESETS.get(resolution, (1920, 1080))
+        canvas_size = resolve_canvas_size(aspect_ratio if aspect_ratio != "random_mix" else "16:9", resolution)
         safe_workers = max(1, min(8, int(workers)))
         job_id = f"job_{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
 
@@ -187,6 +193,7 @@ class CollageJobManager:
                         "include_subfolders": include_subfolders,
                         "per_frame_mode": per_frame_mode,
                         "layout_style": layout_style,
+                        "aspect_ratio": aspect_ratio,
                         "resolution": resolution,
                         "canvas_size": list(canvas_size),
                         "bg_style": bg_style,
@@ -210,7 +217,8 @@ class CollageJobManager:
                 include_subfolders,
                 per_frame_mode,
                 layout_style,
-                canvas_size,
+                aspect_ratio,
+                resolution,
                 bg_style,
                 fit_mode,
                 output_format,
@@ -233,7 +241,8 @@ class CollageJobManager:
         include_subfolders: bool,
         per_frame_mode: str,
         layout_style: str,
-        canvas_size: tuple[int, int],
+        aspect_ratio: str,
+        resolution: str,
         bg_style: str,
         fit_mode: str,
         output_format: str,
@@ -280,10 +289,12 @@ class CollageJobManager:
                 filename = f"{prefix}_{frame_idx + 1:04d}.{ext}"
                 out_file = out_path / filename
                 frame_rng = random.Random(master_rng.randint(0, 2**31 - 1) ^ frame_idx)
+                frame_ar = frame_rng.choice(MIX_ASPECT_POOL) if aspect_ratio == "random_mix" else aspect_ratio
+                frame_canvas = resolve_canvas_size(frame_ar, resolution)
                 used, skipped, bg_rgb = render_collage_frame(
                     image_paths=batch,
                     output_path=out_file,
-                    canvas_size=canvas_size,
+                    canvas_size=frame_canvas,
                     bg_style=bg_style,
                     layout_style=layout_style,
                     fit_mode=fit_mode,
@@ -304,6 +315,7 @@ class CollageJobManager:
                     "image_count": used,
                     "skipped": skipped,
                     "bg_hex": bg_hex,
+                    "aspect_ratio": frame_ar,
                 }
 
             with ThreadPoolExecutor(max_workers=workers) as pool:

@@ -188,6 +188,7 @@ async function startCollageJob() {
     include_subfolders: sourceMode === "drop" ? false : $("includeSubfolders").checked,
     per_frame_mode: $("perFrameMode").value,
     layout_style: $("layoutStyle").value,
+    aspect_ratio: $("aspectRatio").value,
     resolution: $("resolution").value,
     bg_style: $("bgStyle").value,
     fit_mode: $("fitMode").value,
@@ -269,7 +270,7 @@ function updateJobUI(job) {
   if (job.status === "completed") {
     showBanner(
       "ok",
-      `เสร็จสมบูรณ์ 100%! รวมภาพทั้งหมด ${job.processed_images.toLocaleString()} รูป เป็นภาพ 16:9 จำนวน ${job.completed_frames.toLocaleString()} ภาพ บันทึกที่ ${job.output_dir}`
+      `เสร็จสมบูรณ์ 100%! รวมภาพทั้งหมด ${job.processed_images.toLocaleString()} รูป เป็นภาพสำเร็จ ${job.completed_frames.toLocaleString()} ภาพ บันทึกที่ ${job.output_dir}`
     );
   } else if (job.status === "error") {
     showBanner("error", job.error_message || "เกิดข้อผิดพลาดระหว่างประมวลผล");
@@ -294,7 +295,7 @@ function updateJobUI(job) {
           <div class="thumb-card" onclick="openModal('${p}')">
             <img src="/api/preview?path=${p}&thumb=1" loading="lazy" alt="${item.filename}" />
             <div class="thumb-meta">
-              <span>#${item.frame_index} (${item.image_count} รูป)</span>
+              <span>#${item.frame_index} (${item.image_count} รูป${item.aspect_ratio ? " · " + item.aspect_ratio : ""})</span>
               <span class="swatch" style="background:${item.bg_hex}" title="พื้นหลังพาสเทล ${item.bg_hex}"></span>
             </div>
           </div>
